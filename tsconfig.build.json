@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  // `include` pins the emit layout: without it `rootDir` becomes the repo root
+  // (scripts/ is an input) and `nest build` emits dist/src/main.js instead of dist/main.js.
+  // scripts/ run through ts-node against the base tsconfig and never ship.
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "test", "dist", "ui", "**/*spec.ts"]
+}
