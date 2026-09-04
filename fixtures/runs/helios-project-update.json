@@ -1,0 +1,457 @@
+{
+  "question": "Draft a short Helios project update for the team. Explain why billing failed the load test, how the launch date changed, and what happened on launch day. Cite the sources for each.",
+  "label": "Draft the Helios project update",
+  "capturedAt": "2026-12-04T14:05:06.936Z",
+  "events": [
+    {
+      "type": "run_started",
+      "runId": "594aef63-8af5-4482-9049-7d8c720fe5de",
+      "question": "Draft a short Helios project update for the team. Explain why billing failed the load test, how the launch date changed, and what happened on launch day. Cite the sources for each.",
+      "sessionId": "59f8473f-2bc8-459c-9651-090b9ba40275",
+      "seq": 0,
+      "ts": "2026-12-04T14:04:40.315Z"
+    },
+    {
+      "type": "triage_done",
+      "complexity": "complex",
+      "reasoning": "The question requires synthesizing information from multiple documents—billing load test results, launch schedule updates, and launch day reports—to explain the failure, date change, and events.",
+      "seq": 1,
+      "ts": "2026-12-04T14:04:41.996Z"
+    },
+    {
+      "type": "plan_created",
+      "subQuestions": [
+        {
+          "id": "sq0",
+          "text": "Draft a short Helios project update for the team. Explain why billing failed the load test, how the launch date changed, and what happened on launch day. Cite the sources for each.",
+          "tool": "all_sources_search",
+          "status": "pending",
+          "hop": 0
+        },
+        {
+          "id": "sq1",
+          "text": "What was the reason billing failed the load test for the Helios project?",
+          "tool": "chat_search",
+          "status": "pending",
+          "hop": 0
+        },
+        {
+          "id": "sq2",
+          "text": "How did the launch date for the Helios project change?",
+          "tool": "mail_search",
+          "status": "pending",
+          "hop": 0
+        },
+        {
+          "id": "sq3",
+          "text": "What happened on launch day for the Helios project?",
+          "tool": "notes_search",
+          "status": "pending",
+          "hop": 0
+        }
+      ],
+      "seq": 2,
+      "ts": "2026-12-04T14:04:43.002Z"
+    },
+    {
+      "type": "tool_started",
+      "subQuestionId": "sq0",
+      "tool": "all_sources_search",
+      "input": "Draft a short Helios project update for the team. Explain why billing failed the load test, how the launch date changed, and what happened on launch day. Cite the sources for each.",
+      "seq": 3,
+      "ts": "2026-12-04T14:04:43.024Z"
+    },
+    {
+      "type": "tool_started",
+      "subQuestionId": "sq1",
+      "tool": "chat_search",
+      "input": "What was the reason billing failed the load test for the Helios project?",
+      "seq": 4,
+      "ts": "2026-12-04T14:04:43.027Z"
+    },
+    {
+      "type": "tool_started",
+      "subQuestionId": "sq2",
+      "tool": "mail_search",
+      "input": "How did the launch date for the Helios project change?",
+      "seq": 5,
+      "ts": "2026-12-04T14:04:43.027Z"
+    },
+    {
+      "type": "tool_started",
+      "subQuestionId": "sq3",
+      "tool": "notes_search",
+      "input": "What happened on launch day for the Helios project?",
+      "seq": 6,
+      "ts": "2026-12-04T14:04:43.028Z"
+    },
+    {
+      "type": "tool_finished",
+      "subQuestionId": "sq2",
+      "tool": "mail_search",
+      "evidenceIds": [
+        "ev-258",
+        "ev-256",
+        "ev-257",
+        "ev-255",
+        "ev-259"
+      ],
+      "latencyMs": 538,
+      "seq": 7,
+      "ts": "2026-12-04T14:04:43.565Z"
+    },
+    {
+      "type": "evidence_added",
+      "evidence": [
+        {
+          "evidenceId": "ev-258",
+          "docId": "mail.thread-helios-launch-day.msg-1",
+          "source": "mail",
+          "title": "Helios is live (one day late — TLS cert issue)",
+          "text": "# Helios is live (one day late — TLS cert issue) Hey team, Just wanted to send a quick note that Helios actually shipped on 2026-04-22, which is one day after the approved 2026-04-21 date. Before anyone worries, I want to clarify right away that this had nothing to do with a repeat of the billing migration problem. The minor delay was entirely caused by a last-minute TLS certificate renewal issue in the staging environment that we needed to clear before pushing live. Everything looks stable in production now, and the metrics are flowing nicely into Pulse. Great job pushing through the final hurdle, everyone. Let's touch base at our usual time tomorrow to review the initial telemetry. Best, Amara",
+          "distance": 0.48797398805618286,
+          "retrievedBy": "sq2",
+          "tool": "mail_search"
+        },
+        {
+          "evidenceId": "ev-256",
+          "docId": "mail.thread-helios-date-change.msg-2",
+          "source": "mail",
+          "title": "Re: Helios launch date — need options",
+          "text": "# Re: Helios launch date — need options Hey Priya, Following up on our earlier thread—copying Ravi here as well. I think we need to push our timeline out a bit. Given the billing migration load-test failure we ran into yesterday, the engineering team is going to need some extra breathing room to sort out those bottlenecks before we make any further moves. How does 2026-04-21 sound to everyone as a revised date? That should give us enough runway to re-run the tests cleanly and verify everything is stable under peak traffic without rushing the final review. Let me know if that works for your schedules or if you want to hop on a quick call this afternoon to chat through it. Best, Amara",
+          "distance": 0.489545613527298,
+          "retrievedBy": "sq2",
+          "tool": "mail_search"
+        },
+        {
+          "evidenceId": "ev-257",
+          "docId": "mail.thread-helios-date-change.msg-3",
+          "source": "mail",
+          "title": "Re: Helios launch date — need options",
+          "text": "# Re: Helios launch date — need options Hi Ravi and Amara, Thanks for walking through the latest telemetry and stress test numbers this morning. Looking at where we are with Pulse's underlying infrastructure and the remaining error tracking tweaks, I'm ready to make the call. I officially approve the revised Helios launch date of 2026-04-21, as of today, 2026-02-20. Please go ahead and coordinate with the board and our customer-facing teams to get everyone aligned on this timeline. Let's make sure our messaging is clear and that support has all the resources they need ahead of April. If anyone needs the approval in writing for the board pack, cite this email. Best, Priya Raman VP Product, Lumen Labs",
+          "distance": 0.48969611525535583,
+          "retrievedBy": "sq2",
+          "tool": "mail_search"
+        },
+        {
+          "evidenceId": "ev-255",
+          "docId": "mail.thread-helios-date-change.msg-1",
+          "source": "mail",
+          "title": "Helios launch date — need options",
+          "text": "# Helios launch date — need options Hi Ravi and Amara, I just saw the notes from the latest staging run. Since the load test unfortunately failed at 4x volume, we clearly need to adjust our timeline before I put together the final slide deck for the board meeting. Could you both put together a couple of realistic revised launch options for Helios? I need to give the board a concrete target date by tomorrow afternoon so we can align expectations across the team. Let's grab a quick sync after stand-up to map out what remediation looks like and how many weeks we actually need to stabilize everything. Thanks, Priya",
+          "distance": 0.49228373169898987,
+          "retrievedBy": "sq2",
+          "tool": "mail_search"
+        },
+        {
+          "evidenceId": "ev-259",
+          "docId": "mail.thread-helios-launch-day.msg-2",
+          "source": "mail",
+          "title": "Re: Helios is live (one day late — TLS cert issue)",
+          "text": "# Re: Helios is live (one day late — TLS cert issue) Hey everyone, Just wanted to send a quick note to say massive congratulations on getting Helios shipped! I know the last few weeks involved a ton of late nights, tight debugging sessions, and endless coffee, but the final result looks incredible. Priya, could you please take the lead on preparing the customer-facing messaging and release notes? Let's make sure our users clearly understand what's new and how they can start taking advantage of the updates right away. Let's all take a breather today and enjoy the win before we dive into the next sprint. Great work, team! Best, Daniel",
+          "distance": 0.5600053071975708,
+          "retrievedBy": "sq2",
+          "tool": "mail_search"
+        }
+      ],
+      "seq": 8,
+      "ts": "2026-12-04T14:04:43.565Z"
+    },
+    {
+      "type": "tool_finished",
+      "subQuestionId": "sq0",
+      "tool": "all_sources_search",
+      "evidenceIds": [
+        "ev-12",
+        "ev-258",
+        "ev-323",
+        "ev-255",
+        "ev-256"
+      ],
+      "latencyMs": 561,
+      "seq": 9,
+      "ts": "2026-12-04T14:04:43.586Z"
+    },
+    {
+      "type": "evidence_added",
+      "evidence": [
+        {
+          "evidenceId": "ev-12",
+          "docId": "chat.eng-helios.2026-02-18",
+          "source": "chat",
+          "title": "#eng-helios — 2026-02-18",
+          "text": "# #eng-helios — 2026-02-18 Ravi Anand: Hey team, where are we tracking for the launch next month? Just reviewing the board. Amara Chen: Bad news on that front. The billing migration failed load testing at 4x expected volume. Ben Holt: Oof. Is that going to impact the target date? Amara Chen: Yeah, it means Helios cannot hit its 2026-03-10 date and will need to slip to 2026-04-21. Ravi Anand: That's a pretty big push, but better to catch it now than in production. Amara, you're driving that specific workstream, right? Amara Chen: Yes, I own the billing migration workstream that is blocking the launch. I'm already spinning up a fix with the infra team. Ben Holt: Sounds good. Let's update the roadmap docs and notify leadership.",
+          "distance": 0.37980759143829346,
+          "retrievedBy": "sq0",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-258",
+          "docId": "mail.thread-helios-launch-day.msg-1",
+          "source": "mail",
+          "title": "Helios is live (one day late — TLS cert issue)",
+          "text": "# Helios is live (one day late — TLS cert issue) Hey team, Just wanted to send a quick note that Helios actually shipped on 2026-04-22, which is one day after the approved 2026-04-21 date. Before anyone worries, I want to clarify right away that this had nothing to do with a repeat of the billing migration problem. The minor delay was entirely caused by a last-minute TLS certificate renewal issue in the staging environment that we needed to clear before pushing live. Everything looks stable in production now, and the metrics are flowing nicely into Pulse. Great job pushing through the final hurdle, everyone. Let's touch base at our usual time tomorrow to review the initial telemetry. Best, Amara",
+          "distance": 0.3902699649333954,
+          "retrievedBy": "sq0",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-323",
+          "docId": "notes.helios-loadtest-postmortem",
+          "source": "notes",
+          "title": "Postmortem: Helios load-test failure",
+          "text": "# Postmortem: Helios load-test failure Hey team, just dropping the initial notes from our debugging session regarding the [[Helios]] environment issues we ran into yesterday. The Helios load-test failure was traced to a connection-pool exhaustion bug in the new Stripe usage-metering service under concurrent writes. When we ramped up the simulation to mimic peak traffic for Pulse, the metering service kept opening new connections without releasing them back to the pool properly during heavy transaction bursts. This directly starved the main database threads and cascaded into timeout errors across the rest of the stack. It's a pretty classic oversight, but definitely something we need to patch before we touch the [[Billing migration]] plans we discussed last week. I've opened a ticket to cap the pool size and implement aggressive backpressure on the client side. We'll rerun the suite once the fix lands in staging. Let's make sure we keep an eye on this in our next sync.",
+          "distance": 0.4037865698337555,
+          "retrievedBy": "sq0",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-255",
+          "docId": "mail.thread-helios-date-change.msg-1",
+          "source": "mail",
+          "title": "Helios launch date — need options",
+          "text": "# Helios launch date — need options Hi Ravi and Amara, I just saw the notes from the latest staging run. Since the load test unfortunately failed at 4x volume, we clearly need to adjust our timeline before I put together the final slide deck for the board meeting. Could you both put together a couple of realistic revised launch options for Helios? I need to give the board a concrete target date by tomorrow afternoon so we can align expectations across the team. Let's grab a quick sync after stand-up to map out what remediation looks like and how many weeks we actually need to stabilize everything. Thanks, Priya",
+          "distance": 0.4053080677986145,
+          "retrievedBy": "sq0",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-256",
+          "docId": "mail.thread-helios-date-change.msg-2",
+          "source": "mail",
+          "title": "Re: Helios launch date — need options",
+          "text": "# Re: Helios launch date — need options Hey Priya, Following up on our earlier thread—copying Ravi here as well. I think we need to push our timeline out a bit. Given the billing migration load-test failure we ran into yesterday, the engineering team is going to need some extra breathing room to sort out those bottlenecks before we make any further moves. How does 2026-04-21 sound to everyone as a revised date? That should give us enough runway to re-run the tests cleanly and verify everything is stable under peak traffic without rushing the final review. Let me know if that works for your schedules or if you want to hop on a quick call this afternoon to chat through it. Best, Amara",
+          "distance": 0.42283686995506287,
+          "retrievedBy": "sq0",
+          "tool": "all_sources_search"
+        }
+      ],
+      "seq": 10,
+      "ts": "2026-12-04T14:04:43.586Z"
+    },
+    {
+      "type": "tool_finished",
+      "subQuestionId": "sq3",
+      "tool": "notes_search",
+      "evidenceIds": [
+        "ev-323",
+        "ev-311",
+        "ev-325",
+        "ev-308",
+        "ev-307"
+      ],
+      "latencyMs": 951,
+      "seq": 11,
+      "ts": "2026-12-04T14:04:43.979Z"
+    },
+    {
+      "type": "evidence_added",
+      "evidence": [
+        {
+          "evidenceId": "ev-323",
+          "docId": "notes.helios-loadtest-postmortem",
+          "source": "notes",
+          "title": "Postmortem: Helios load-test failure",
+          "text": "# Postmortem: Helios load-test failure Hey team, just dropping the initial notes from our debugging session regarding the [[Helios]] environment issues we ran into yesterday. The Helios load-test failure was traced to a connection-pool exhaustion bug in the new Stripe usage-metering service under concurrent writes. When we ramped up the simulation to mimic peak traffic for Pulse, the metering service kept opening new connections without releasing them back to the pool properly during heavy transaction bursts. This directly starved the main database threads and cascaded into timeout errors across the rest of the stack. It's a pretty classic oversight, but definitely something we need to patch before we touch the [[Billing migration]] plans we discussed last week. I've opened a ticket to cap the pool size and implement aggressive backpressure on the client side. We'll rerun the suite once the fix lands in staging. Let's make sure we keep an eye on this in our next sync.",
+          "distance": 0.5285104513168335,
+          "retrievedBy": "sq3",
+          "tool": "notes_search"
+        },
+        {
+          "evidenceId": "ev-311",
+          "docId": "notes.aurora-migration-risk-assessment",
+          "source": "notes",
+          "title": "Aurora migration — risk assessment",
+          "text": "# Aurora migration — risk assessment Hey everyone, dropping some notes here following our sync on the database infrastructure. As we push toward the [[Helios]] release next month, we need to make sure our underlying data layers can handle the spike in throughput without dropping events or spiking error rates on Pulse. Looking closely at the timeline and our current test runs, the main identified risk for the Aurora migration is replication lag under the increased session-write volume expected after the Helios launch. Since Pulse relies heavily on real-time session replay ingestion alongside continuous error tracking and performance analytics, even a brief delay in replica sync could cause temporary inconsistencies in the dashboard or back up our ingestion queues. We saw some minor latency spikes during the last load test when writes doubled, which points right to this bottleneck. Action items for this week: - Run another stress test simulating 3x normal write load against an [[Aurora migration]] staging cluster. - Check parameter tuning on the writer and reader instances to see if we can optimize the replication stream. - Coordinate with the frontend squad so we handle any potential read-after-write quirks gracefully in the UI if lag does creep in during peak hours. Let's keep discussions rolling in the main channel. I'll update this note once we have the new benchmark numbers back from staging.",
+          "distance": 0.5740808248519897,
+          "retrievedBy": "sq3",
+          "tool": "notes_search"
+        },
+        {
+          "evidenceId": "ev-325",
+          "docId": "notes.infra-review-2026-01-20",
+          "source": "notes",
+          "title": "Infra review — 2026-01-20",
+          "text": "# Infra review — 2026-01-20 Good turnout today for the sync. Mostly went over the usual [[Pulse]] backend metrics, but we spent a good chunk of time diving into the current database setup and why everyone keeps getting paged at 3 AM. The main pain point continues to be manual maintenance on the self-hosted instances. Between disk space alerts, routine patching, and replication lag [[Helios]], the team is spending way too much time babysitting infrastructure instead of shipping features for [[Pulse]]. After looking at a few options, the team decided at the 2026-01-20 infra review to migrate the primary Postgres database from self-hosted to a managed provider (Aurora), to reduce on-call burden. Moving to Aurora should take a massive weight off the [[Aurora migration]] project backlog. We'll get automated backups, easier scaling, and—most importantly—fewer middle-of-the-night alerts for the engineering rotation. Will spin up a staging cluster next week to benchmark the read/write performance against our current setup. If the numbers look good, we'll draft a proper cutover timeline and share it with the rest of the crew.",
+          "distance": 0.5853508710861206,
+          "retrievedBy": "sq3",
+          "tool": "notes_search"
+        },
+        {
+          "evidenceId": "ev-308",
+          "docId": "notes.api-v3-changelog",
+          "source": "notes",
+          "title": "Pulse API changelog — v3",
+          "text": "# Pulse API changelog — v3 Just pushing this quick note to log the recent release details for the engineering team. Pulse API v3 was released on 2026-03-01, adding webhook-based event delivery to the platform. This has been a long-requested feature from our enterprise clients who rely on real-time alerts without having to poll the endpoint constantly. The rollout went smoother than the [[Aurora migration]] last quarter, mostly thanks to the prep work the backend crew did during the last sprint. We should make sure the [[Helios]] documentation is updated by the end of the week so customer success has the right payload examples to share. If anyone runs into payload delivery drops or signature verification issues on the new webhook endpoints, drop a note in the engineering channel.",
+          "distance": 0.6085464954376221,
+          "retrievedBy": "sq3",
+          "tool": "notes_search"
+        },
+        {
+          "evidenceId": "ev-307",
+          "docId": "notes.api-v2-deprecation-comms-plan",
+          "source": "notes",
+          "title": "API v2 deprecation — communications plan",
+          "text": "# API v2 deprecation — communications plan Just wanted to drop a quick update here before our standup regarding the [[Pulse]] [[API v2 deprecation]] timeline and how we are looping in our user base. After sync'ing with the product team yesterday, we agreed that the messaging needs to be clear, direct, and give folks plenty of runway to move over to the current endpoints, especially the teams still leaning heavily on [[Aurora migration]] guides. Noah Fischer owns communicating the Pulse API v2 deprecation timeline to customers. He’s going to draft the initial announcement email and coordinate with support so they have templates ready for any incoming questions. We should make sure the documentation site is fully updated before that goes out, otherwise [[Helios]] and the rest of the support queue are going to get flooded with duplicate tickets. Let's touch base on Friday to review the draft.",
+          "distance": 0.6110460162162781,
+          "retrievedBy": "sq3",
+          "tool": "notes_search"
+        }
+      ],
+      "seq": 12,
+      "ts": "2026-12-04T14:04:43.979Z"
+    },
+    {
+      "type": "tool_finished",
+      "subQuestionId": "sq1",
+      "tool": "chat_search",
+      "evidenceIds": [
+        "ev-12",
+        "ev-185",
+        "ev-184",
+        "ev-186",
+        "ev-177"
+      ],
+      "latencyMs": 971,
+      "seq": 13,
+      "ts": "2026-12-04T14:04:43.998Z"
+    },
+    {
+      "type": "evidence_added",
+      "evidence": [
+        {
+          "evidenceId": "ev-12",
+          "docId": "chat.eng-helios.2026-02-18",
+          "source": "chat",
+          "title": "#eng-helios — 2026-02-18",
+          "text": "# #eng-helios — 2026-02-18 Ravi Anand: Hey team, where are we tracking for the launch next month? Just reviewing the board. Amara Chen: Bad news on that front. The billing migration failed load testing at 4x expected volume. Ben Holt: Oof. Is that going to impact the target date? Amara Chen: Yeah, it means Helios cannot hit its 2026-03-10 date and will need to slip to 2026-04-21. Ravi Anand: That's a pretty big push, but better to catch it now than in production. Amara, you're driving that specific workstream, right? Amara Chen: Yes, I own the billing migration workstream that is blocking the launch. I'm already spinning up a fix with the infra team. Ben Holt: Sounds good. Let's update the roadmap docs and notify leadership.",
+          "distance": 0.451884925365448,
+          "retrievedBy": "sq1",
+          "tool": "chat_search"
+        },
+        {
+          "evidenceId": "ev-185",
+          "docId": "chat.eng-helios.2026-03-12",
+          "source": "chat",
+          "title": "#eng-helios — 2026-03-12",
+          "text": "# #eng-helios — 2026-03-12 Amara Chen: sigh, another milestone bites the dust lol Ben Holt: hey we tried, the build gods were simply not on our side this week Lena Vogel: honestly at this point I'm just numb to it 😂 Amara Chen: do we even have a new target or are we just vibing now? Ben Holt: vibing is definitely safer for my blood pressure Lena Vogel: coffee machine is also broken so it's officially a cursed Tuesday",
+          "distance": 0.4926842451095581,
+          "retrievedBy": "sq1",
+          "tool": "chat_search"
+        },
+        {
+          "evidenceId": "ev-184",
+          "docId": "chat.eng-helios.2026-03-01",
+          "source": "chat",
+          "title": "#eng-helios — 2026-03-01",
+          "text": "# #eng-helios — 2026-03-01 Amara Chen: Hey Ravi, how are things looking on your end for the Helios push? Ravi Anand: Pretty hectic honestly. Still staring down the original target date, but debugging some weird edge cases. Amara Chen: Ugh, classic. Do we need to pull anyone else in to help triage? Ravi Anand: Nah, I think I've almost got it isolated. Just a lot of coffee needed today. Amara Chen: Keep me posted if anything changes. We're all rooting for you!",
+          "distance": 0.5072839856147766,
+          "retrievedBy": "sq1",
+          "tool": "chat_search"
+        },
+        {
+          "evidenceId": "ev-186",
+          "docId": "chat.eng-helios.2026-04-22",
+          "source": "chat",
+          "title": "#eng-helios — 2026-04-22",
+          "text": "# #eng-helios — 2026-04-22 Amara Chen: Helios is finally out in the wild! Drinks later to celebrate? Ben Holt: Huge weight off the shoulders. Count me in. Lena Vogel: Same here, I am so ready to not look at deployment logs for at least twelve hours. Amara Chen: Exactly. Let's aim for the usual spot around five. Ben Holt: Sounds like a plan. See you both then!",
+          "distance": 0.5110048055648804,
+          "retrievedBy": "sq1",
+          "tool": "chat_search"
+        },
+        {
+          "evidenceId": "ev-177",
+          "docId": "chat.api-team.2026-03-05",
+          "source": "chat",
+          "title": "#api-team — 2026-03-05",
+          "text": "# #api-team — 2026-03-05 Ben Holt: hey Noah, did you end up looking at the error rates from the v3 rollout over the weekend? Noah Fischer: yeah, checked it this morning. everything actually held up surprisingly well, no major spikes at all Ben Holt: oh nice, that's a huge relief. felt like we were chasing ghosts all Thursday night trying to prep for it Noah Fischer: seriously. though we definitely need to remember to clean up those legacy deprecation headers before the next cycle starts Ben Holt: agreed. let's add that to the backlog during Thursday's sync so we don't forget about it Noah Fischer: sounds good, I'll drop a quick note in the channel later today about it",
+          "distance": 0.5496599078178406,
+          "retrievedBy": "sq1",
+          "tool": "chat_search"
+        }
+      ],
+      "seq": 14,
+      "ts": "2026-12-04T14:04:43.998Z"
+    },
+    {
+      "type": "reflect_done",
+      "gapFound": false,
+      "followUps": [],
+      "seq": 15,
+      "ts": "2026-12-04T14:04:53.671Z"
+    },
+    {
+      "type": "token_delta",
+      "text": "Billing failed the load test because a connection‑pool exhaustion bug in the new Stripe usage‑metering service caused the service to open connections without releasing them, starving the database [3]. The launch date was pushed from the original 2026‑03‑10 target to 2026‑04‑21 after the failure, as noted in the team chat and later approved by leadership [1][6]. On launch day Helios actually went live on 2026‑04‑22, one day later than the revised date, due to a last‑minute TLS certificate renewal issue in staging [2].",
+      "seq": 16,
+      "ts": "2026-12-04T14:05:06.843Z"
+    },
+    {
+      "type": "memory_written",
+      "refs": [
+        {
+          "id": "turn-594aef63-8af5-4482-9049-7d8c720fe5de",
+          "kind": "session_turn",
+          "text": "Draft a short Helios project update for the team. Explain why billing failed the load test, how the launch date changed, and what happened on launch day. Cite the sources for each. — Billing failed the load test because a connection‑pool exhaustion bug in the new Stripe usage‑metering service caused the service to open connections without releasing them, starving the database [3]. The launch date was pushed from the original 2026‑03‑10 target to 2026‑04‑21 after the failure, as noted in the team chat and later approved by leadership [1][6]. On launch day Helios actually went live on 2026‑04‑22, one day later than the revised date, due to a last‑minute TLS certificate renewal issue in staging [2]."
+        }
+      ],
+      "seq": 17,
+      "ts": "2026-12-04T14:05:06.844Z"
+    },
+    {
+      "type": "run_finished",
+      "answer": {
+        "text": "Billing failed the load test because a connection‑pool exhaustion bug in the new Stripe usage‑metering service caused the service to open connections without releasing them, starving the database [3]. The launch date was pushed from the original 2026‑03‑10 target to 2026‑04‑21 after the failure, as noted in the team chat and later approved by leadership [1][6]. On launch day Helios actually went live on 2026‑04‑22, one day later than the revised date, due to a last‑minute TLS certificate renewal issue in staging [2].",
+        "citations": [
+          {
+            "marker": 1,
+            "evidenceId": "ev-12"
+          },
+          {
+            "marker": 2,
+            "evidenceId": "ev-258"
+          },
+          {
+            "marker": 3,
+            "evidenceId": "ev-323"
+          },
+          {
+            "marker": 6,
+            "evidenceId": "ev-257"
+          }
+        ],
+        "abstained": false
+      },
+      "citations": [
+        {
+          "marker": 1,
+          "evidenceId": "ev-12"
+        },
+        {
+          "marker": 2,
+          "evidenceId": "ev-258"
+        },
+        {
+          "marker": 3,
+          "evidenceId": "ev-323"
+        },
+        {
+          "marker": 6,
+          "evidenceId": "ev-257"
+        }
+      ],
+      "usage": {
+        "inputTokens": 6436,
+        "outputTokens": 1579
+      },
+      "costUsd": 0.0013627499999999998,
+      "latencyMs": 26570,
+      "models": [
+        "groq/openai/gpt-oss-20b",
+        "groq/openai/gpt-oss-120b"
+      ],
+      "seq": 18,
+      "ts": "2026-12-04T14:05:06.885Z"
+    }
+  ]
+}
