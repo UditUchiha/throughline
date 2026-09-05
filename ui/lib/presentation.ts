@@ -1,0 +1,48 @@
+import type { CorpusSource } from './agent-events';
+import type { KnownCategory, QuestionCategory } from './api';
+
+/** Connector tools are named after their server (`obsidian_search_notes`), so they return null. */
+export function sourceForTool(tool: string): CorpusSource | null {
+  if (tool.startsWith('mail')) return 'mail';
+  if (tool.startsWith('chat')) return 'chat';
+  if (tool.startsWith('notes')) return 'notes';
+  return null;
+}
+
+/** Categories named by the behaviour they test, in words a visitor would use. */
+const CATEGORY_LABELS: Record<KnownCategory, string> = {
+  'single-hop': 'One fact, one source',
+  'multi-hop': 'Answers spread across sources',
+  temporal: 'Facts that changed over time',
+  distractor: 'Questions with a misleading near-match',
+  unanswerable: 'Not in the sources, so it should say so',
+  adversarial: 'Sources that try to give it instructions',
+};
+
+/** Falls back to the raw category: the API can add categories this build has no label for. */
+export function categoryLabel(category: QuestionCategory): string {
+  return CATEGORY_LABELS[category as KnownCategory] ?? category;
+}
+
+export function formatTokens(count: number | null | undefined): string {
+  if (count === null || count === undefined) return '—';
+  return count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
+}
+
+export function formatCost(costUsd: number | null): string {
+  // Null means some call was unpriced; that is not the same as "$0.00".
+  return costUsd === null ? 'not priced' : `$${costUsd.toFixed(4)}`;
+}
+
+/** What `ConnectionBanner` is telling the visitor, and why. */
+export type ConnectionCause = 'local-dev' | 'rate-limited' | 'no-response' | 'api-error';
+
+/**
+ * `status` is null when no response arrived (DNS, refused connection, blocked CORS preflight).
+ * "Start the server" advice fits only that case: a local API that answered is running.
+ */
+export function connectionCause(local: boolean, status: number | null): ConnectionCause {
+  if (status === 429) return 'rate-limited';
+  if (status === null) return local ? 'local-dev' : 'no-response';
+  return 'api-error';
+}

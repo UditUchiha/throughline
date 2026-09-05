@@ -1,0 +1,81 @@
+import type { CorpusSource } from './agent-events';
+import { runStages, type RunView, type ToolCall } from './run-state';
+import { sourceForTool } from './presentation';
+
+/** "chat and notes", "mail, chat and notes". */
+export function listWords(words: string[]): string {
+  if (words.length <= 1) return words.join('');
+  return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+}
+
+export function sourceName(source: CorpusSource | null): string {
+  if (source === 'mail') return 'email';
+  if (source === 'chat') return 'chat';
+  if (source === 'notes') return 'notes';
+  return source ?? 'every source';
+}
+
+export function searchedSources(calls: ToolCall[]): string[] {
+  const names = [...new Set(calls.map((call) => sourceName(sourceForTool(call.tool))))];
+  // Naming single sources beside "every source" lists them twice.
+  return names.includes('every source') ? ['every source'] : names;
+}
+
+export function formatSeconds(ms: number | null): string {
+  if (ms === null) return '';
+  const seconds = ms / 1000;
+  if (seconds < 10) return `${seconds.toFixed(1)} seconds`;
+  return `${Math.round(seconds)} seconds`;
+}
+
+/** What the run is doing right now, as a phrase that can end in an ellipsis. */
+export function currentActivity(view: RunView): string {
+  const stages = runStages(view);
+  if (stages.answer === 'active') return 'Writing the answer';
+  if (stages.reflect === 'active') return 'Checking whether anything is missing';
+  if (stages.retrieve === 'active') {
+    const running = view.toolCalls.filter((call) => call.finishedAtMs === null);
+    const sources = searchedSources(running.length > 0 ? running : view.toolCalls);
+    return sources.length > 0 ? `Searching ${listWords(sources)}` : 'Searching';
+  }
+  if (stages.plan === 'active') return 'Splitting the question into searches';
+  return 'Reading the question';
+}
+
+/** One sentence that stands in for the whole process once the run is over. */
+export function processSummary(view: RunView): string {
+  const calls = view.toolCalls;
+  const parts: string[] = [];
+  const firstRound = calls.filter((call) => call.hop === 0);
+  const sources = listWords(searchedSources(calls));
+
+  if (calls.length === 0) {
+    parts.push('Searched nothing');
+  } else if (firstRound.length > 1) {
+    parts.push(`Searched ${sources} in ${firstRound.length} parts`);
+  } else {
+    parts.push(`Searched ${sources}`);
+  }
+
+  const followUps = calls.filter((call) => call.hop > 0).length;
+  if (followUps > 0) {
+    parts.push(
+      `went back for ${followUps === 1 ? 'one more search' : `${followUps} more searches`}`,
+    );
+  }
+
+  const read = view.evidence.length;
+  const cited = new Set(view.citations.map((citation) => citation.evidenceId)).size;
+  const reading = `read ${read} ${read === 1 ? 'passage' : 'passages'}`;
+  parts.push(cited > 0 ? `${reading} and cited ${cited}` : reading);
+
+  const sentence = `${joinClauses(parts)}.`;
+  return view.latencyMs === null
+    ? sentence
+    : `${sentence} It took ${formatSeconds(view.latencyMs)}.`;
+}
+
+function joinClauses(parts: string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')}, then ${parts.at(-1)}`;
+}

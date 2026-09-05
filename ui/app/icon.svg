@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A page of text with one line highlighted: the sentence a claim rests on. -->
+  <rect width="32" height="32" rx="6" fill="#1a2233" />
+  <rect x="7" y="8" width="15" height="2.5" rx="1.25" fill="#f6f7f9" />
+  <rect x="6" y="13.5" width="20" height="6" rx="1" fill="#ffe45c" />
+  <rect x="7" y="15.25" width="17" height="2.5" rx="1.25" fill="#1a2233" />
+  <rect x="7" y="22.5" width="11" height="2.5" rx="1.25" fill="#f6f7f9" />
+</svg>
