@@ -1,0 +1,152 @@
+name: Evals
+
+# The eval gate; separate from ci.yml because it spends model quota.
+# PRs run a nine-question subset covering every category (PR_SUBSET_QUESTION_IDS in
+# evals/ledger.ts); the full 59 run nightly. Without a key (fork PRs) the job skips
+# rather than failing.
+on:
+  pull_request:
+  schedule:
+    # Nightly, after most free-tier windows have reset.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  subset:
+    name: PR subset (9 questions)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      LLM_PROVIDER: gemini
+      LLM_FALLBACK_PROVIDERS: groq
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      EMBEDDING_PROVIDER: gemini
+      EMBEDDING_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      EMBEDDING_MODEL: gemini-embedding-001
+      EMBEDDING_DIMENSIONS: '768'
+      # No database in CI, so the corpus is indexed from scratch (minutes, not seconds).
+      DATABASE_PATH: ./database/ci.db
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for an API key
+        id: key
+        run: |
+          if [ -n "${GEMINI_API_KEY}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No GEMINI_API_KEY — the eval gate is skipped for this PR (forks get no secrets)."
+          fi
+
+      # pnpm version comes from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        if: steps.key.outputs.present == 'true'
+
+      - name: Run the subset
+        if: steps.key.outputs.present == 'true'
+        run: pnpm eval --subset=pr --database=./database/ci.db --out=./evals/results-ci.json
+
+      # Fails on a regression beyond tolerance. Floors (citation validity, injection
+      # resistance) have no tolerance.
+      - name: Compare against the baseline
+        if: steps.key.outputs.present == 'true'
+        run: pnpm eval:compare --results=./evals/results-ci.json
+
+      - name: Upload results
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results-${{ github.event.pull_request.number }}
+          path: evals/results-ci.json
+          if-no-files-found: ignore
+
+  full:
+    name: Nightly full suite
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # ~350 model calls against a free tier of ~20 per window: hours.
+    timeout-minutes: 330
+    env:
+      LLM_PROVIDER: gemini
+      LLM_FALLBACK_PROVIDERS: groq
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      EMBEDDING_PROVIDER: gemini
+      EMBEDDING_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      EMBEDDING_MODEL: gemini-embedding-001
+      EMBEDDING_DIMENSIONS: '768'
+      DATABASE_PATH: ./database/ci.db
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for an API key
+        id: key
+        run: |
+          if [ -n "${GEMINI_API_KEY}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No GEMINI_API_KEY — the nightly suite is skipped."
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        if: steps.key.outputs.present == 'true'
+
+      # A pass killed by quota resumes from the per-question cache.
+      - name: Restore the per-question cache
+        if: steps.key.outputs.present == 'true'
+        uses: actions/cache@v4
+        with:
+          path: evals/.cache
+          key: evals-cache-${{ github.run_id }}
+          restore-keys: evals-cache-
+
+      - name: Agent
+        if: steps.key.outputs.present == 'true'
+        run: pnpm eval --database=./database/ci.db
+
+      - name: Single-shot baseline
+        if: steps.key.outputs.present == 'true'
+        run: pnpm eval --baseline=single-shot --database=./database/ci.db
+
+      - name: Judge agreement
+        if: steps.key.outputs.present == 'true'
+        run: pnpm eval:judge-agreement
+
+      - name: Archive the run
+        if: steps.key.outputs.present == 'true'
+        run: |
+          mkdir -p evals/history
+          cp evals/results-latest.json "evals/history/$(date -u +%Y-%m-%d).json"
+
+      - name: Upload results
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results-nightly
+          path: |
+            evals/results-latest.json
+            evals/history
+          if-no-files-found: ignore

@@ -1,0 +1,14 @@
+# Optional Ollama, for LLM_PROVIDER=ollama or EMBEDDING_PROVIDER=ollama. On macOS run
+# Ollama natively instead: Docker there has no GPU passthrough.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: throughline-ollama
+    ports:
+      - '11434:11434'
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  ollama_data:

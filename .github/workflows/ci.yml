@@ -1,0 +1,129 @@
+name: CI
+
+# Everything that needs no API key. The eval gate is evals.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API — lint, build, test, conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm version comes from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Not `pnpm lint`, which autofixes and would pass code that was never committed.
+      - name: Lint
+        run: npx eslint "{src,evals,scripts}/**/*.ts"
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: pnpm build
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Conventions
+        run: pnpm check:conventions
+
+      # A ledger edit that breaks the answer key fails here, not as a changed eval metric.
+      - name: Corpus answer key
+        run: node -r ts-node/register scripts/corpus-generate.ts --verify-only
+
+      # Keyless index build from the committed vectors. Fails if a corpus edit or a
+      # CHUNK_SIZE change was made without regenerating `corpus/index/embeddings.json`.
+      - name: Corpus vectors are current
+        env:
+          EMBEDDING_PROVIDER: precomputed
+        run: pnpm corpus:vectors --check
+
+      - name: Index builds without a key
+        env:
+          EMBEDDING_PROVIDER: precomputed
+          DATABASE_PATH: ./database/ci-index.db
+        run: pnpm corpus:index
+
+  # Boots the container, not just builds it: some failures (e.g. an unwritable
+  # database directory) only appear at startup.
+  docker:
+    name: Docker — build and boot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t throughline:ci .
+
+      # Placeholder keys: providers require one at boot, but the baked index and
+      # `?demo=1` replay make no model calls.
+      - name: Boot it and serve a recorded run
+        env:
+          DOCKER_ENV: >-
+            -e GEMINI_API_KEY=placeholder
+            -e EMBEDDING_API_KEY=placeholder
+        run: |
+          docker run -d --name throughline-ci -p 7860:7860 $DOCKER_ENV throughline:ci
+          for _ in $(seq 1 30); do
+            if curl -sf localhost:7860/health > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -sf localhost:7860/health
+
+          # `?demo=1` replays a committed fixture and makes no model calls, so it
+          # exercises the SSE surface end to end with no quota at all.
+          curl -sf -N -X POST 'localhost:7860/agent/ask?demo=1' \
+            -H 'Content-Type: application/json' \
+            -d '{"question":"When did Tariq Hassan start at Lumen Labs?"}' \
+            | grep -q 'event: run_finished'
+
+          # The index has to be the baked one. A boot that re-indexed would still
+          # answer, so "it works" is not evidence — `skipped=172` is.
+          docker logs throughline-ci 2>&1 | grep -q 'indexed=0 skipped=172'
+
+      - name: Container logs
+        if: always()
+        run: docker logs throughline-ci 2>&1 | tail -40
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f throughline-ci
+
+  ui:
+    name: UI — lint, typecheck, test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+      # Replays fixtures/runs/*.json through the reducer, catching drift in ui/lib/agent-events.ts.
+      - run: pnpm test

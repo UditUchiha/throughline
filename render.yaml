@@ -1,0 +1,78 @@
+# Render blueprint for the API. Secrets use `sync: false`: Render prompts for them
+# on first deploy and they never appear in this file.
+#
+# Deploying:
+#   1. Render → New → Blueprint → point at this repo.
+#   2. Supply GEMINI_API_KEY and GROQ_API_KEY when prompted. EMBEDDING_API_KEY is
+#      optional and falls back to GEMINI_API_KEY. GEMINI_API_KEY accepts several
+#      comma-separated keys, tried in order (free-tier quota is per key).
+#   3. Set the UI's NEXT_PUBLIC_API_URL to the resulting service URL.
+#
+# The free plan cold-starts after 15 idle minutes. The index is baked into the
+# image, so a cold start makes no embedding calls.
+
+services:
+  - type: web
+    name: throughline-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+
+    envVars:
+      # PORT is injected by Render; pinning it here would break the health check.
+
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_FALLBACK_PROVIDERS
+        value: groq
+      # The model the published eval numbers were measured with.
+      - key: LLM_MODEL_DEFAULT
+        value: gemini-3.5-flash-lite
+
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: EMBEDDING_API_KEY
+        sync: false
+      # Guards POST /knowledge/reindex. Left unset, the route answers 403.
+      - key: ADMIN_TOKEN
+        sync: false
+
+      # Must match the model the baked index was built with, or boot refuses to start.
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: EMBEDDING_DIMENSIONS
+        value: '768'
+
+      # The connector serves the bundled synthetic vault. Not `?demo=1`: the live pipeline still runs.
+      - key: DEMO_MODE
+        value: 'true'
+
+      # Long-term memory has no per-visitor scope, and this instance has no sign-in.
+      - key: LONG_TERM_MEMORY
+        value: 'false'
+
+      # At 0 every visitor shares one rate-limit bucket; higher lets a caller forge
+      # X-Forwarded-For. Render's extra Cloudflare hop is handled by the guard reading
+      # CF-Connecting-IP, not by raising this.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: RATE_LIMIT_ENABLED
+        value: 'true'
+      - key: RATE_LIMIT_WINDOW_MS
+        value: '600000'
+      - key: RATE_LIMIT_MAX_ASKS
+        value: '5'
+      - key: RATE_LIMIT_MAX_SEARCHES
+        value: '30'
+
+      # The free-plan disk is ephemeral; these bound growth on a long-lived instance.
+      - key: TRACE_RETENTION_RUNS
+        value: '200'
+      - key: CHECKPOINT_RETENTION_SESSIONS
+        value: '50'
