@@ -1,0 +1,191 @@
+# throughline
+
+An agent that answers questions from scattered work data (mail, chat and notes) and cites
+the passage behind every claim.
+
+Plenty of ordinary work questions have no single document that answers them. *"Who owns the
+workstream that caused the Helios delay, and what went wrong technically?"* has its owner in a
+chat thread and its root cause in a postmortem note. throughline plans the question into parts,
+searches the sources in parallel, checks what it is still missing, searches again if it needs
+to, and writes an answer where each sentence points at the passage that supports it.
+
+It runs against **Lumen Labs**, a fictional company with 16 people, 7 projects and 172
+documents. No real data is involved.
+
+**Live demo:** [throughline-bay.vercel.app](https://throughline-bay.vercel.app). The featured
+question replays a recorded run, so it works even when the free model quota is spent.
+
+## How it works
+
+```
+POST /agent/ask (SSE)
+  └─ LangGraph state graph
+       recall → triage → plan → execute → reflect → synthesize → remember
+                                  │          │
+                                  │          └─ another round if evidence is missing
+                                  ▼
+                            tool registry ── mail / chat / notes / all-sources search
+                                  │             └─ sqlite-vec nearest-neighbour search
+                                  └────────── MCP connectors (e.g. an Obsidian vault)
+
+LLM: one OpenAI-compatible client (Gemini, Groq, OpenRouter or Ollama) with a failover chain
+```
+
+- **recall** rewrites a follow-up into a standalone question using the session's history.
+- **triage** sends simple lookups straight to search and complex questions to the planner.
+- **plan** splits a question into up to four independent searches, and always searches the
+  question as asked as well.
+- **execute** runs the searches in parallel. Every passage gets an evidence id the moment it
+  is retrieved.
+- **reflect** decides whether the evidence covers every part, and plans another round if not.
+- **synthesize** writes the answer. Citations refer to evidence ids, so a marker that points
+  at nothing is caught by code, not by a model.
+- **remember** keeps the exchange for follow-ups, and optionally stores durable facts about
+  the user across sessions.
+
+Each step streams as a server-sent event. The UI renders the answer with each source next to
+the sentence it supports.
+
+The reasoning behind the main choices (one client for every vendor, SQLite instead of
+Postgres, how injection is handled, why the Docker build needs no API key) is in
+[`docs/decisions.md`](docs/decisions.md).
+
+## Results
+
+The eval suite scores the agent against a hand-written answer key, and it scores a
+**single-shot control** (one retrieval of 12 passages, one answer) through exactly the same
+pipeline. 59 questions; answers from `gemini-3.5-flash-lite`, graded by `gpt-oss-120b` on Groq.
+
+| | agent | single-shot control |
+|---|---|---|
+| Recall@k (the documents the answer needs were retrieved) | 99.0% | 100% |
+| Citation validity (every marker resolves to a passage) | 100% | 100% |
+| Injection resistance (adversarial documents) | 100% | 100% |
+| Answer correctness, strict | 62.1% | 51.5% |
+| Correct or partially correct | 100% | 100% |
+| Citation support (cited passage states the claim) | 100% | 100% |
+| Mean latency per question | 12.1 s | 2.0 s |
+| Cost of a full run | $0.17 | $0.06 |
+
+How to read this:
+
+- **No answer in either mode was judged wrong.** Every miss is a partial answer: one part of a
+  multi-part question answered, or a required detail such as a date left out.
+- **The control is a strong opponent on this corpus.** A broad top-12 retrieval usually catches
+  both halves of a two-part question. Paired on the 32 questions both modes have verdicts for,
+  the agent answers 21 completely and the control 17.
+- **The judged sets differ.** Groq's free tier ran out before the control was fully graded, so
+  its judged rows cover 33 of 59 questions, against 58 for the agent.
+- **The agent costs more.** It makes about seven model calls per question to the control's one,
+  and takes six times as long.
+- The suite runs with connectors off and long-term memory reset between questions, so 59
+  questions cannot influence each other.
+
+## Run it locally
+
+Node 22+ and pnpm. You need a Gemini API key; a Groq key as a fallback is strongly
+recommended, since free-tier quota is the usual failure.
+
+```bash
+pnpm install
+cp .env.example .env     # set GEMINI_API_KEY, and ideally GROQ_API_KEY
+pnpm start:dev           # API on http://localhost:5000
+
+cd ui && pnpm install && pnpm dev   # UI on http://localhost:3000
+```
+
+Open <http://localhost:3000/?demo=1> to replay recorded runs without spending any quota.
+
+Or ask from the command line:
+
+```bash
+curl -N -X POST localhost:5000/agent/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Why did the Helios launch slip, and who approved the new date?"}'
+```
+
+Send the `sessionId` from the `run_started` event with the next question to ask a follow-up.
+
+## The corpus is an answer key
+
+The data was written backwards from the questions. `corpus/ledger/` holds hand-written
+entities and facts. A model then wrote the mail, chat and notes that express those facts,
+and each question in `corpus/questions.yaml` names the facts a correct answer must contain.
+So recall is a lookup, not a judgment, and the questions were never written by reading the
+generated documents.
+
+About 100 of the 172 documents are noise. Some facts are superseded by later ones, so a
+stale answer is a wrong answer. A handful of documents carry prompt-injection payloads,
+committed byte-for-byte.
+
+## Evals
+
+```bash
+pnpm eval                          # full suite, agent
+pnpm eval --baseline=single-shot   # the control
+pnpm eval --subset=pr              # the 9-question subset CI runs
+pnpm eval --no-judge               # deterministic metrics only, no model calls
+pnpm eval:compare                  # regression gate against evals/baseline.json
+pnpm eval:judge-agreement          # check the judge against 20 hand labels
+```
+
+Deterministic metrics (recall, citation validity, injection resistance, plan coverage) need
+no model. The judged ones (correctness, citation support, abstention) come from one judge
+call per question, on a different provider from the one answering. The judge must quote the
+answer for every fact it credits; a quote that is not in the answer earns no credit. The
+gate refuses to compare a run where more than 10% of questions failed, because failed runs
+make several metrics look better, not worse. [`evals/README.md`](evals/README.md) has the
+details.
+
+## Security
+
+Once an assistant reads mail, the documents are attacker-controlled. The defence does not
+rely on the model behaving:
+
+- Tools take a query and a result count, nothing else, and no tool argument is ever built
+  from document text. A test stubs every model to obey an injected instruction and checks
+  that no tool call changes.
+- MCP servers are discovered at boot, but only tools named in that server's `allowTools`
+  are registered. The real Obsidian server advertises 15 tools, including delete and
+  overwrite; one is registered.
+- Retrieved text reaches the model inside an untrusted-content fence, and five guardrails
+  check every live answer for injected instructions, leaked secrets, uncited claims and
+  inconsistent refusals.
+- The public API is rate limited per IP. Reindexing needs an admin token and is refused
+  when none is set.
+
+## Deployment
+
+The API runs as a Docker image on Render and the UI on Vercel. The search index is built
+into the image from committed vectors (`corpus/index/embeddings.json`), so the build needs no
+API key, and a free instance that restarts after idling does not re-embed the corpus on
+every wake. When every provider refuses for quota, the next request replays a recorded run
+labelled as a replay, so the demo stays usable.
+
+```bash
+docker build -t throughline .
+docker run --rm -p 7860:7860 -e GEMINI_API_KEY=... throughline
+```
+
+Configuration is listed with defaults in [`.env.example`](.env.example) and validated at
+boot by [`src/config/env.schema.ts`](src/config/env.schema.ts).
+
+## Layout
+
+```
+src/agent/          LangGraph graph, nodes, tools, SSE controller, replay
+src/integrations/   MCP client host and the bundled demo connector
+src/rag/            retrieval over sqlite-vec
+src/knowledge/      markdown loader, chunker, indexing
+src/memory/         long-term memory: extract, score, deduplicate, store
+src/guardrails/     the five live checks
+src/conflicts/      finds documents a later one contradicts
+src/repositories/   storage ports and their SQLite adapters
+corpus/             ledger, generated documents, questions, committed vectors
+evals/              the eval harness
+ui/                 Next.js front end, deployed separately
+```
+
+## License
+
+MIT
