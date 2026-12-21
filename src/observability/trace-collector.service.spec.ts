@@ -162,6 +162,25 @@ describe('TraceCollector', () => {
     expect(tool?.parentSpanId).toBe('node-execute');
   });
 
+  it('parents a tool that starts on a shared millisecond boundary to the node just begun', async () => {
+    const repo = new FakeTraceRepository();
+    await new TraceCollector(repo).record(
+      input({
+        spans: [
+          nodeSpan('triage', 0, 100, 'node-triage'),
+          nodeSpan('execute', 100, 400, 'node-execute'),
+        ],
+        events: [
+          toolStarted('sq1', 'mail_search', 100),
+          toolFinished('sq1', 'mail_search', 300, { latencyMs: 200 }),
+        ],
+      }),
+    );
+
+    const tool = repo.saved[0].spans.find((span) => span.kind === 'tool');
+    expect(tool?.parentSpanId).toBe('node-execute');
+  });
+
   it('parents a second-hop tool to the second execute, not the first', async () => {
     const repo = new FakeTraceRepository();
     await new TraceCollector(repo).record(

@@ -134,9 +134,15 @@ function deriveToolSpans(
 }
 
 // Matched by time interval, not name: `execute` runs once per hop.
+// Timestamps have millisecond resolution, so one node can end in the same millisecond the
+// next starts. The latest-starting match is the node actually running.
 function enclosingNodeSpanId(nodeSpans: RunSpan[], atMs: number): string | null {
-  const match = nodeSpans.find(
-    (span) => Date.parse(span.startedAt) <= atMs && atMs <= Date.parse(span.endedAt),
-  );
+  let match: RunSpan | null = null;
+  for (const span of nodeSpans) {
+    const start = Date.parse(span.startedAt);
+    if (start <= atMs && atMs <= Date.parse(span.endedAt)) {
+      if (!match || start >= Date.parse(match.startedAt)) match = span;
+    }
+  }
   return match?.spanId ?? null;
 }
