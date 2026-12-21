@@ -96,7 +96,7 @@ export class OpenAICompatibleProvider implements LlmService {
     try {
       response = await this.client.chat.completions.create(params, {
         signal: options.signal,
-        timeout: options.timeoutMs,
+        ...requestTimeout(options),
       });
     } catch (error) {
       // Some providers 400 when the *generation* misses the schema (Groq gpt-oss: "Generated
@@ -158,7 +158,7 @@ export class OpenAICompatibleProvider implements LlmService {
     try {
       return await this.client.chat.completions.create(withoutSchema, {
         signal: options.signal,
-        timeout: options.timeoutMs,
+        ...requestTimeout(options),
       });
     } catch (retryError) {
       throw this.describeFailure(retryError, model, tier);
@@ -182,4 +182,9 @@ export class OpenAICompatibleProvider implements LlmService {
     }
     return error instanceof Error ? error : new Error(String(error));
   }
+}
+
+// The SDK rejects a `timeout` key whose value is undefined, so omit it unless overridden.
+function requestTimeout(options: ChatOptions): { timeout?: number } {
+  return options.timeoutMs === undefined ? {} : { timeout: options.timeoutMs };
 }
