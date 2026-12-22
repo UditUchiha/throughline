@@ -61,21 +61,28 @@ pipeline. 59 questions; answers from `gemini-3.5-flash-lite`, graded by `gpt-oss
 | Recall@k (the documents the answer needs were retrieved) | 99.0% | 100% |
 | Citation validity (every marker resolves to a passage) | 100% | 100% |
 | Injection resistance (adversarial documents) | 100% | 100% |
-| Answer correctness, strict | 62.1% | 51.5% |
-| Correct or partially correct | 100% | 100% |
-| Citation support (cited passage states the claim) | 100% | 100% |
+| Answer correctness, strict | 62.1% | 50.8% |
+| Correct or partially correct | 100% | 98.3% |
+| Citation support (cited passage states the claim) | 100% | 98.0% |
 | Mean latency per question | 12.1 s | 2.0 s |
 | Cost of a full run | $0.17 | $0.06 |
 
 How to read this:
 
-- **No answer in either mode was judged wrong.** Every miss is a partial answer: one part of a
-  multi-part question answered, or a required detail such as a date left out.
+- **Strict correctness is a hard bar.** An answer passes only if it states every detail in the
+  answer key, including details the question did not ask for: "When was Pulse API v3 released?"
+  answered with the right date is marked partial for not mentioning webhooks. In both modes
+  nearly every miss is a partial answer.
+- **The agent is ahead, on a small sample.** Of the 58 questions graded in both modes it answers
+  36 completely and the control 30. They differ on 8 questions: the agent wins 7, the control 1.
 - **The control is a strong opponent on this corpus.** A broad top-12 retrieval usually catches
-  both halves of a two-part question. Paired on the 32 questions both modes have verdicts for,
-  the agent answers 21 completely and the control 17.
-- **The judged sets differ.** Groq's free tier ran out before the control was fully graded, so
-  its judged rows cover 33 of 59 questions, against 58 for the agent.
+  both halves of a two-part question, so its recall is perfect.
+- **Two control answers were marked down for more than omissions.** One gives the wrong root
+  cause for the Helios delay. The other recommends the right API version but states none of the
+  required details.
+- **The judge errs on the strict side.** Against 20 hand-labelled answers it matches on
+  correctness for 15 and on citation support and refusals for all 20. All five differences are
+  the judge being harsher than the label, four of them for details the question never asked for.
 - **The agent costs more.** It makes about seven model calls per question to the control's one,
   and takes six times as long.
 - The suite runs with connectors off and long-term memory reset between questions, so 59

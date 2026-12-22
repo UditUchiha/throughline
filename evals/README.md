@@ -121,6 +121,11 @@ reports per-dimension agreement plus a correctness confusion matrix. Verdicts ar
 item, so re-runs accumulate across rate-limit windows. The labelled answers are written from the
 ledger rather than sampled from real runs, so the agreement is an optimistic bound.
 
+Under `fact-grading-v2` the judge agrees on correctness for 15 of 20 and on citation support and
+abstention for 20 of 20. Every difference is the judge being stricter: four of the five mark a
+complete answer `partial` for omitting a detail of the fact that the question did not ask about.
+Strict correctness therefore reads low, in both modes.
+
 ## Guardrails
 
 `src/guardrails/` holds five deterministic checks. They run on every live request, input stage
