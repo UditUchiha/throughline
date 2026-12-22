@@ -4,6 +4,8 @@ import { AgentController } from './agent.controller';
 import type { AgentGraphService } from './agent-graph.service';
 import type { RunReplayService } from './replay/run-replay.service';
 import type { ExampleQuestionsService } from './examples/example-questions.service';
+import type { ChunkRepository } from '../repositories/ports/chunk.repository';
+import type { McpHostService } from '../integrations/mcp/mcp-host.service';
 import type { TraceRepository } from '../repositories/ports/trace.repository';
 import { AbstentionConsistencyGuardrail } from '../guardrails/abstention-consistency.guardrail';
 import { CitationCoverageGuardrail } from '../guardrails/citation-coverage.guardrail';
@@ -57,6 +59,8 @@ function build(options: { failWith?: Error; fixture?: boolean } = {}) {
     {} as ExampleQuestionsService,
     guardrails,
     quota,
+    {} as ChunkRepository,
+    {} as McpHostService,
   );
 
   const headers: string[] = [];

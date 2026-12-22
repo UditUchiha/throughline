@@ -1,6 +1,6 @@
 import type { CorpusSource } from './agent-events';
 import { runStages, type RunView, type ToolCall } from './run-state';
-import { sourceForTool } from './presentation';
+import { connectorName, sourceForTool } from './presentation';
 
 /** "chat and notes", "mail, chat and notes". */
 export function listWords(words: string[]): string {
@@ -15,10 +15,25 @@ export function sourceName(source: CorpusSource | null): string {
   return source ?? 'every source';
 }
 
+/** The tools over the indexed documents; every other tool belongs to a connector. */
+export function isCorpusTool(tool: string): boolean {
+  return tool === 'all_sources_search' || sourceForTool(tool) !== null;
+}
+
+/** Where a tool looked. */
+export function searchedPlace(tool: string): string {
+  if (!isCorpusTool(tool)) return connectorName(tool.split('_')[0]);
+  return sourceName(sourceForTool(tool));
+}
+
 export function searchedSources(calls: ToolCall[]): string[] {
-  const names = [...new Set(calls.map((call) => sourceName(sourceForTool(call.tool))))];
-  // Naming single sources beside "every source" lists them twice.
-  return names.includes('every source') ? ['every source'] : names;
+  const names = [...new Set(calls.map((call) => searchedPlace(call.tool)))];
+  if (!names.includes('every source')) return names;
+  // Naming mail, chat or notes beside "every source" lists them twice; a connector is not in it.
+  const connectors = calls
+    .filter((call) => !isCorpusTool(call.tool))
+    .map((call) => searchedPlace(call.tool));
+  return ['every source', ...new Set(connectors)];
 }
 
 export function formatSeconds(ms: number | null): string {

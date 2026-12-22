@@ -35,6 +35,22 @@ export interface ExampleQuestion {
   demoSlug?: string;
 }
 
+/** `GET /agent/sources`: what a question can be answered from. */
+export interface SourcesResponse {
+  sources: { source: CorpusSource; documents: number }[];
+  connectors: { name: string; source: CorpusSource; tools: string[]; sample: boolean }[];
+}
+
+/** One result of `GET /knowledge/search`. `distance` is L2: lower is closer. */
+export interface DocumentMatch {
+  chunkId: number;
+  articleTitle: string;
+  text: string;
+  distance: number;
+  source: CorpusSource | null;
+  docId: string | null;
+}
+
 /** One entry of `GET /agent/demo` — a run already captured to `fixtures/runs/`. */
 export interface DemoRun {
   slug: string;
@@ -56,22 +72,34 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchExamples(signal?: AbortSignal): Promise<ExampleQuestion[]> {
-  const response = await fetch(`${API_URL}/agent/examples`, { signal });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, { signal });
   if (!response.ok) {
     throw new ApiError(response.status, await describeHttpError(response));
   }
-  const body = (await response.json()) as { questions?: ExampleQuestion[] };
-  return body.questions ?? [];
+  return (await response.json()) as T;
+}
+
+export async function fetchExamples(signal?: AbortSignal): Promise<ExampleQuestion[]> {
+  return (
+    (await getJson<{ questions?: ExampleQuestion[] }>('/agent/examples', signal)).questions ?? []
+  );
 }
 
 export async function fetchDemoRuns(signal?: AbortSignal): Promise<DemoRun[]> {
-  const response = await fetch(`${API_URL}/agent/demo`, { signal });
-  if (!response.ok) {
-    throw new ApiError(response.status, await describeHttpError(response));
-  }
-  const body = (await response.json()) as { runs?: DemoRun[] };
-  return body.runs ?? [];
+  return (await getJson<{ runs?: DemoRun[] }>('/agent/demo', signal)).runs ?? [];
+}
+
+export function fetchSources(signal?: AbortSignal): Promise<SourcesResponse> {
+  return getJson('/agent/sources', signal);
+}
+
+export async function searchDocuments(
+  query: string,
+  signal?: AbortSignal,
+): Promise<DocumentMatch[]> {
+  const path = `/knowledge/search?q=${encodeURIComponent(query)}`;
+  return (await getJson<{ results: DocumentMatch[] }>(path, signal)).results;
 }
 
 /** Starts a run and yields its events. `demo` replays a recorded run with no model calls. */

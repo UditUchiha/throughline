@@ -19,7 +19,9 @@ import { GuardrailService } from '../guardrails/guardrail.service';
 import { AgentGraphService } from './agent-graph.service';
 import { AskThrottlerGuard, SEARCH_THROTTLER, isDemoReplay } from './ask-throttler.guard';
 import { QuotaFallbackService } from './quota-fallback.service';
-import { TRACE_REPOSITORY } from '../repositories/ports/tokens';
+import { type ConnectorSummary, McpHostService } from '../integrations/mcp/mcp-host.service';
+import type { ChunkRepository, SourceCount } from '../repositories/ports/chunk.repository';
+import { CHUNK_REPOSITORY, TRACE_REPOSITORY } from '../repositories/ports/tokens';
 import type { TraceRepository } from '../repositories/ports/trace.repository';
 import type { PersistedRun, RunSpan } from '../common/types/trace.types';
 import { askRequestSchema, type AskRequest } from './dto/ask.dto';
@@ -40,6 +42,8 @@ export class AgentController {
     private readonly examples: ExampleQuestionsService,
     private readonly guardrails: GuardrailService,
     private readonly quota: QuotaFallbackService,
+    @Inject(CHUNK_REPOSITORY) private readonly chunks: ChunkRepository,
+    private readonly mcp: McpHostService,
   ) {}
 
   /**
@@ -121,6 +125,15 @@ export class AgentController {
       return slug ? { ...question, demoSlug: slug } : question;
     });
     return { questions };
+  }
+
+  /** What a question can be answered from: the indexed corpus plus connected MCP servers. */
+  @Get('sources')
+  async listSources(): Promise<{ sources: SourceCount[]; connectors: ConnectorSummary[] }> {
+    return {
+      sources: await this.chunks.countDocumentsBySource(),
+      connectors: this.mcp.connectors(),
+    };
   }
 
   /** One run: its metadata, the event stream it produced, and its span tree. */

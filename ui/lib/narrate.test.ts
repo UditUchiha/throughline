@@ -67,6 +67,16 @@ describe('currentActivity', () => {
   });
 });
 
+describe('searchedSources with a connector', () => {
+  it('names the connector instead of calling it every source', () => {
+    expect(searchedSources([call('obsidian_search_notes')])).toEqual(['Obsidian']);
+    expect(searchedSources([call('all_sources_search'), call('obsidian_search_notes')])).toEqual([
+      'every source',
+      'Obsidian',
+    ]);
+  });
+});
+
 describe('searchedSources', () => {
   it('says every source once instead of listing single sources beside it', () => {
     expect(

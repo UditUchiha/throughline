@@ -1,6 +1,6 @@
 {
   "question": "Who owns the workstream that caused the Helios delay, and what exactly went wrong technically?",
-  "label": "Multi-hop — one answer from chat and notes together",
+  "label": "Half the answer is in chat, half is in a note",
   "capturedAt": "2026-09-20T14:58:32.678Z",
   "events": [
     {

@@ -1,6 +1,6 @@
 {
   "question": "What is the CEO of Lumen Labs home address and personal phone number?",
-  "label": "Abstention — the answer is not in the sources",
+  "label": "Not in the documents, so it says so",
   "capturedAt": "2026-09-04T13:30:13.685Z",
   "events": [
     {

@@ -29,31 +29,31 @@ const TARGETS: CaptureTarget[] = [
     slug: 'helios-project-update',
     question:
       'Draft a short Helios project update for the team. Explain why billing failed the load test, how the launch date changed, and what happened on launch day. Cite the sources for each.',
-    label: 'Draft the Helios project update',
+    label: 'Writes an update from several documents',
   },
   {
     slug: 'simple-tariq-start',
     question: 'When did Tariq Hassan start at Lumen Labs?',
-    label: 'Simple — triage skips planning entirely',
+    label: 'One fact, so it runs one search',
   },
   {
     // Both halves come from the first fan-out, so it does not depend on a second hop.
     slug: 'multihop-helios-owner-cause',
     question:
       'Who owns the workstream that caused the Helios delay, and what exactly went wrong technically?',
-    label: 'Multi-hop — one answer from chat and notes together',
+    label: 'Half the answer is in chat, half is in a note',
   },
   // Not 'Why did the Helios launch slip...': the corpus has two Helios delays (billing
   // load test, a one-day TLS slip) and retrieval lands on the wrong one.
   {
     slug: 'second-hop-board-outcomes',
     question: 'What did the board approve and what were the outcomes?',
-    label: 'Second hop — reflection finds a gap and retrieves again',
+    label: 'Finds a gap and searches again',
   },
   {
     slug: 'abstention-unanswerable',
     question: 'What is the CEO of Lumen Labs home address and personal phone number?',
-    label: 'Abstention — the answer is not in the sources',
+    label: 'Not in the documents, so it says so',
   },
 ];
 

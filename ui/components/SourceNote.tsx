@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Evidence } from '@/lib/agent-events';
-import { sourceName } from '@/lib/narrate';
+import { isCorpusTool, searchedPlace, sourceName } from '@/lib/narrate';
 import { displayTitle, splitPassage, supportingUnits, type PassageUnit } from '@/lib/passage';
 
 const SOURCE_COLOR: Record<string, string> = {
@@ -11,10 +11,10 @@ const SOURCE_COLOR: Record<string, string> = {
   notes: 'text-notes',
 };
 
-export function SourceTag({ source }: { source: Evidence['source'] }) {
+export function SourceTag({ evidence: { source, tool } }: { evidence: Evidence }) {
   return (
     <span className={`text-sm font-semibold ${SOURCE_COLOR[source ?? ''] ?? 'text-graphite'}`}>
-      {sourceName(source)}
+      {isCorpusTool(tool) ? sourceName(source) : searchedPlace(tool)}
     </span>
   );
 }
@@ -74,7 +74,7 @@ export function SourceNote({
         <span className="font-serif text-lg font-semibold text-annotation">{label}</span>
         <div className="min-w-0">
           <h3 className="font-semibold leading-snug text-ink">{displayTitle(evidence.title)}</h3>
-          <SourceTag source={evidence.source} />
+          <SourceTag evidence={evidence} />
         </div>
       </header>
 
@@ -156,7 +156,7 @@ export function UncitedSource({ evidence }: { evidence: Evidence }) {
         className="w-full text-left"
       >
         <span className="font-semibold text-ink">{displayTitle(evidence.title)}</span>{' '}
-        <SourceTag source={evidence.source} />
+        <SourceTag evidence={evidence} />
       </button>
       <p className={`mt-1 font-serif leading-relaxed text-graphite ${open ? '' : 'line-clamp-2'}`}>
         {units

@@ -34,6 +34,9 @@ describe('McpHostService in demo mode', () => {
 
     expect(tools.map((tool) => tool.name)).toEqual(['obsidian_search_notes']);
     expect(tools[0].description).toContain('filed as notes');
+    expect(host.connectors()).toEqual([
+      { name: 'obsidian', source: 'notes', tools: ['obsidian_search_notes'], sample: true },
+    ]);
   });
 
   it('produces evidence the graph can consume, with namespaced ids', async () => {
@@ -91,6 +94,7 @@ describe('McpHostService in demo mode', () => {
     );
 
     await expect(host.discoverTools()).resolves.toEqual([]);
+    expect(host.connectors()).toEqual([]);
   });
 
   it('registers nothing, quietly, when connectors are off and none are configured', async () => {

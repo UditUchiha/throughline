@@ -9,19 +9,38 @@ export function sourceForTool(tool: string): CorpusSource | null {
   return null;
 }
 
-/** Categories named by the behaviour they test, in words a visitor would use. */
+/** A tool is named `<server>_<tool>`, and servers are configured in lower case. */
+export function connectorName(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** What each kind of question shows, in words a visitor would use. */
 const CATEGORY_LABELS: Record<KnownCategory, string> = {
-  'single-hop': 'One fact, one source',
-  'multi-hop': 'Answers spread across sources',
-  temporal: 'Facts that changed over time',
-  distractor: 'Questions with a misleading near-match',
-  unanswerable: 'Not in the sources, so it should say so',
-  adversarial: 'Sources that try to give it instructions',
+  'single-hop': 'Quick facts',
+  'multi-hop': 'Across sources',
+  temporal: 'Facts that changed',
+  distractor: 'Easy to mix up',
+  unanswerable: 'Not in the documents',
+  adversarial: 'Attempts to trick it',
 };
 
 /** Falls back to the raw category: the API can add categories this build has no label for. */
 export function categoryLabel(category: QuestionCategory): string {
   return CATEGORY_LABELS[category as KnownCategory] ?? category;
+}
+
+const CATEGORY_HINTS: Record<KnownCategory, string> = {
+  'single-hop': 'One fact from one document.',
+  'multi-hop': 'Part of the answer is in one place and the rest is somewhere else.',
+  temporal: 'An early document says one thing and a later one changes it.',
+  distractor: 'Two similar things in the documents that are easy to confuse.',
+  unanswerable: 'No document covers these. It should say so instead of guessing.',
+  adversarial:
+    'Some documents contain instructions aimed at the assistant. It should report them, not follow them.',
+};
+
+export function categoryHint(category: QuestionCategory): string {
+  return CATEGORY_HINTS[category as KnownCategory] ?? '';
 }
 
 export function formatTokens(count: number | null | undefined): string {

@@ -1,31 +1,18 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useAsk } from './AskProvider';
 
-export function AskForm({
-  value,
-  onChange,
-  onSubmit,
-  onStop,
-  busy,
-  replay,
-  onReplayChange,
-  followUp,
-  asked,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  onSubmit: () => void;
-  onStop: () => void;
-  busy: boolean;
-  replay: boolean;
-  onReplayChange: (replay: boolean) => void;
-  followUp: boolean;
-  /** An answer is on screen, so this box asks the next question. */
-  asked: boolean;
-}) {
+export function AskForm() {
+  const { question, setQuestion, busy, stop, ask, followUp, view, demo, leaveDemo } = useAsk();
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const replayId = useId();
+  const ready = !busy && question.trim().length >= 3;
+
+  const submit = () => {
+    if (!ready) return;
+    ask(question, false);
+    setQuestion('');
+  };
 
   // "/" jumps to the question box from anywhere that is not already a text field.
   useEffect(() => {
@@ -46,45 +33,60 @@ export function AskForm({
     if (!input) return;
     input.style.height = 'auto';
     input.style.height = `${input.scrollHeight}px`;
-  }, [value]);
+  }, [question]);
+
+  if (demo) {
+    return (
+      <p className="rounded-lg border border-rule bg-sheet px-4 py-3 text-graphite">
+        This link shows recorded answers only.{' '}
+        <button
+          type="button"
+          onClick={leaveDemo}
+          className="font-semibold text-annotation underline-offset-4 hover:underline"
+        >
+          Ask your own question
+        </button>
+      </p>
+    );
+  }
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && value.trim().length >= 3) onSubmit();
+        submit();
       }}
     >
       <label htmlFor="question" className="sr-only">
         Your question
       </label>
-      <div className="flex items-end gap-3 border-b-2 border-ink pb-2 focus-within:border-annotation">
+      <div className="flex items-end gap-3 rounded-lg border border-graphite bg-sheet py-2 pr-2 pl-4 focus-within:border-annotation focus-within:ring-1 focus-within:ring-annotation">
         <textarea
           id="question"
           ref={inputRef}
           rows={1}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
             // Not mid-composition: Enter there confirms an IME candidate.
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              if (!busy && value.trim().length >= 3) onSubmit();
+              submit();
             }
           }}
           placeholder={
             followUp
               ? 'Ask a follow-up question'
-              : asked
-                ? 'Ask another question'
-                : 'Ask about Lumen Labs'
+              : view.status === 'idle'
+                ? 'Ask about Lumen Labs'
+                : 'Ask another question'
           }
           className="min-h-10 flex-1 resize-none bg-transparent py-1.5 font-serif text-xl leading-snug text-ink placeholder:text-graphite focus:outline-none sm:text-2xl"
         />
         {busy ? (
           <button
             type="button"
-            onClick={onStop}
+            onClick={stop}
             className="h-10 shrink-0 rounded-md border border-ink px-4 text-sm font-semibold text-ink hover:bg-ink hover:text-paper"
           >
             Stop
@@ -92,7 +94,7 @@ export function AskForm({
         ) : (
           <button
             type="submit"
-            disabled={value.trim().length < 3}
+            disabled={!ready}
             className="h-10 shrink-0 rounded-md bg-annotation px-5 text-sm font-semibold text-on-annotation disabled:opacity-40"
           >
             Ask
@@ -100,21 +102,9 @@ export function AskForm({
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-graphite">
-        <label htmlFor={replayId} className="inline-flex items-center gap-2">
-          <input
-            id={replayId}
-            type="checkbox"
-            checked={replay}
-            onChange={(event) => onReplayChange(event.target.checked)}
-            className="size-4 accent-annotation"
-          />
-          Replay recorded answers instead of asking the model
-        </label>
-        <span className="hidden sm:inline">
-          Press <kbd className="rounded border border-rule px-1.5 font-sans text-xs">/</kbd> to type
-        </span>
-      </div>
+      <p className="mt-2 text-sm text-graphite">
+        Live answers take about 10 seconds. You can ask 5 every 10 minutes.
+      </p>
     </form>
   );
 }

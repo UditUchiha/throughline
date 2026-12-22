@@ -1,8 +1,12 @@
-import type { DemoRun, ExampleQuestion, QuestionCategory } from './api';
+import type { ExampleQuestion, QuestionCategory } from './api';
 
-/** The question the landing page leads with: its two halves live in two different sources. */
+/** Listed first: its two halves live in two different sources. */
 export const FEATURED_QUESTION =
   'Who owns the workstream that caused the Helios delay, and what exactly went wrong technically?';
+
+export function sameQuestion(a: string, b: string): boolean {
+  return normalise(a) === normalise(b);
+}
 
 function normalise(question: string): string {
   return question
@@ -12,11 +16,7 @@ function normalise(question: string): string {
 }
 
 export function isFeaturedQuestion(question: string): boolean {
-  return normalise(question) === normalise(FEATURED_QUESTION);
-}
-
-export function featuredRecording(demoRuns: DemoRun[]): DemoRun | undefined {
-  return demoRuns.find((run) => isFeaturedQuestion(run.question));
+  return sameQuestion(question, FEATURED_QUESTION);
 }
 
 const CATEGORY_ORDER: QuestionCategory[] = [
@@ -33,7 +33,7 @@ function categoryRank(category: QuestionCategory): number {
   return index === -1 ? CATEGORY_ORDER.length : index;
 }
 
-function categoriesPresent(examples: ExampleQuestion[]): QuestionCategory[] {
+export function categoriesPresent(examples: ExampleQuestion[]): QuestionCategory[] {
   return [...new Set(examples.map((example) => example.category))].sort(
     (a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b),
   );
@@ -50,11 +50,4 @@ export function pickSpread(examples: ExampleQuestion[]): ExampleQuestion[] {
       inCategory[0];
     return pick ? [pick] : [];
   });
-}
-
-export function groupByCategory(examples: ExampleQuestion[]) {
-  return categoriesPresent(examples).map((category) => ({
-    category,
-    questions: examples.filter((example) => example.category === category),
-  }));
 }

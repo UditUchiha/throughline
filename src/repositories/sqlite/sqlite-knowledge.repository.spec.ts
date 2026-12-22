@@ -62,6 +62,21 @@ describe('SqliteChunkRepository', () => {
     return articles.upsert({ title: 'a', path: 'mail/a.md', checksum: 'c1' });
   }
 
+  it('counts documents rather than chunks, and skips an unknown source', async () => {
+    const chunk = (chunkIndex: number, source: 'mail' | null) => ({
+      chunkIndex,
+      text: 'body',
+      source,
+      docId: null,
+    });
+    const first = await article();
+    const second = await articles.upsert({ title: 'b', path: 'b.md', checksum: 'c2' });
+    await chunks.insertMany(first.id, [chunk(0, 'mail'), chunk(1, 'mail')]);
+    await chunks.insertMany(second.id, [chunk(0, null)]);
+
+    expect(await chunks.countDocumentsBySource()).toEqual([{ source: 'mail', documents: 1 }]);
+  });
+
   it('round-trips source and docId', async () => {
     const { id } = await article();
 

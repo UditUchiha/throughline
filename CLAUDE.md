@@ -67,8 +67,9 @@ author, audience). Use `/add-fact` to extend the ledger.
 
 - `ui/lib/agent-events.ts` mirrors `src/agent/events.ts`. `cd ui && pnpm test` replays
   `fixtures/runs/*.json` through the reducer and fails on drift.
-- `ui/lib/api.ts` mirrors `src/agent/examples/example-question.ts`. Nothing pins it, so keep
-  `QuestionCategory` and `CorpusSource` open: an unknown value renders with its raw name.
+- `ui/lib/api.ts` mirrors `src/agent/examples/example-question.ts` and `GET /agent/sources`.
+  Nothing pins it, so keep `QuestionCategory` and `CorpusSource` open: an unknown value renders
+  with its raw name.
 
 Traps:
 - `sessionId` comes from the server's `run_started`; the UI never mints one. Replays must not

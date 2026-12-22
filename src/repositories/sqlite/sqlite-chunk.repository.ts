@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import { SQLITE_CONNECTION } from '../../database/database.constants';
 import { Chunk, isCorpusSource } from '../../common/types/knowledge.types';
-import { ChunkRepository, NewChunk } from '../ports/chunk.repository';
+import { ChunkRepository, NewChunk, SourceCount } from '../ports/chunk.repository';
 
 interface ChunkRow {
   id: number;
@@ -46,6 +46,18 @@ export class SqliteChunkRepository implements ChunkRepository {
 
   async findAll(): Promise<Chunk[]> {
     return this.db.prepare<[], ChunkRow>('SELECT * FROM chunks ORDER BY id').all().map(toChunk);
+  }
+
+  async countDocumentsBySource(): Promise<SourceCount[]> {
+    const rows = this.db
+      .prepare<[], { source: string | null; documents: number }>(
+        `SELECT source, COUNT(DISTINCT article_id) AS documents
+         FROM chunks GROUP BY source ORDER BY documents DESC`,
+      )
+      .all();
+    return rows.flatMap(({ source, documents }) =>
+      isCorpusSource(source) ? [{ source, documents }] : [],
+    );
   }
 
   async findById(id: number): Promise<Chunk | null> {

@@ -49,17 +49,13 @@ export function ConnectionNotice({
   if (cause === 'rate-limited') {
     return (
       <Line tone="alert">
-        That’s the limit for live answers: 5 questions every 10 minutes. Recorded answers still
-        work. Turn on replay to see them.
+        That’s the limit for live answers: 5 questions every 10 minutes. The recorded answers under
+        “Start here” still work.
       </Line>
     );
   }
   if (cause === 'no-response') {
-    return (
-      <Line tone="alert">
-        Can’t reach the server. Try again in a minute, or turn on replay to see recorded answers.
-      </Line>
-    );
+    return <Line tone="alert">Can’t reach the server. Try again in a minute.</Line>;
   }
   return (
     <Line tone="alert">
@@ -75,7 +71,7 @@ export function RunFailedNotice({ error, replay }: { error: string; replay: bool
       This answer failed: {error}{' '}
       {replay
         ? ''
-        : 'Live answers run on a free model quota that sometimes runs out. Turn on replay to see recorded answers.'}
+        : 'Live answers run on a free model quota that sometimes runs out. The recorded answers under “Start here” still work.'}
     </Line>
   );
 }

@@ -19,6 +19,15 @@ const CLIENT_INFO = { name: 'throughline', version: '1.0.0' };
 const DEMO_VAULT_NAME = 'obsidian';
 const DEMO_VAULT_SOURCE: CorpusSource = 'notes';
 
+/** What a visitor may see. Never the command, arguments or environment of a server. */
+export interface ConnectorSummary {
+  name: string;
+  source: CorpusSource;
+  tools: string[];
+  /** True for the bundled synthetic vault. */
+  sample: boolean;
+}
+
 interface Connection {
   name: string;
   client: Client;
@@ -36,6 +45,7 @@ interface Connection {
 export class McpHostService implements OnModuleDestroy {
   private readonly logger = new Logger(McpHostService.name);
   private readonly connections: Connection[] = [];
+  private readonly summaries: ConnectorSummary[] = [];
 
   constructor(private readonly config: AppConfigService) {}
 
@@ -61,6 +71,11 @@ export class McpHostService implements OnModuleDestroy {
 
     const discovered = await Promise.all(servers.map((server) => this.connectLive(server)));
     return discovered.flat();
+  }
+
+  /** Connectors with at least one usable tool. */
+  connectors(): ConnectorSummary[] {
+    return [...this.summaries];
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -145,13 +160,22 @@ export class McpHostService implements OnModuleDestroy {
       `list tools on MCP server "${server.name}"`,
     );
 
-    return bindDiscoveredTools(
+    const bound = bindDiscoveredTools(
       client,
       server,
       tools,
       { topK: this.config.topK, timeoutMs: this.config.mcpTimeoutMs },
       this.logger,
     );
+    if (bound.length > 0) {
+      this.summaries.push({
+        name: server.name,
+        source: server.source,
+        tools: bound.map((tool) => tool.name),
+        sample: this.config.demoMode,
+      });
+    }
+    return bound;
   }
 }
 

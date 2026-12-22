@@ -1,6 +1,6 @@
 import type { SubQuestion } from '@/lib/agent-events';
-import { formatSeconds, sourceName } from '@/lib/narrate';
-import { formatCost, formatTokens, sourceForTool } from '@/lib/presentation';
+import { formatSeconds, searchedPlace } from '@/lib/narrate';
+import { formatCost, formatTokens } from '@/lib/presentation';
 import type { RunView, ToolCall } from '@/lib/run-state';
 
 /** What the agent did, in the order it did it. */
@@ -135,7 +135,7 @@ function Searches({ calls, subQuestions }: { calls: ToolCall[]; subQuestions: Su
           <li key={call.key} className="border-l-2 border-rule pl-3">
             <span className="font-serif">{planned?.text ?? call.input}</span>
             <span className="block text-sm text-graphite">
-              in {sourceName(sourceForTool(call.tool))}
+              in {searchedPlace(call.tool)}
               {', '}
               {call.error
                 ? `failed: ${call.error}`
