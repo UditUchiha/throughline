@@ -16,6 +16,7 @@ export const KNOWN_CATEGORIES = [
   'multi-hop',
   'temporal',
   'distractor',
+  'chained',
   'unanswerable',
   'adversarial',
 ] as const;

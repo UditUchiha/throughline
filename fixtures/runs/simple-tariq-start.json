@@ -1,21 +1,22 @@
 {
   "question": "When did Tariq Hassan start at Lumen Labs?",
   "label": "One fact, so it runs one search",
-  "capturedAt": "2026-09-04T13:28:28.449Z",
+  "capturedAt": "2026-12-24T03:27:31.784Z",
   "events": [
     {
       "type": "run_started",
-      "runId": "d773b686-daf9-444c-a2c4-1ee5b0283a96",
+      "runId": "549f0fc3-54c7-431a-b0b6-dc0448a2c730",
       "question": "When did Tariq Hassan start at Lumen Labs?",
+      "sessionId": "df639bcd-e19a-41ca-a8bf-870569820113",
       "seq": 0,
-      "ts": "2026-09-04T13:28:25.925Z"
+      "ts": "2026-12-24T03:27:23.055Z"
     },
     {
       "type": "triage_done",
       "complexity": "simple",
-      "reasoning": "The question asks for a single fact that can be answered with one search.",
+      "reasoning": "The question asks for a single fact that can be found in one place, such as an HR record or onboarding email.",
       "seq": 1,
-      "ts": "2026-09-04T13:28:26.551Z"
+      "ts": "2026-12-24T03:27:24.070Z"
     },
     {
       "type": "tool_started",
@@ -23,7 +24,7 @@
       "tool": "all_sources_search",
       "input": "When did Tariq Hassan start at Lumen Labs?",
       "seq": 2,
-      "ts": "2026-09-04T13:28:26.553Z"
+      "ts": "2026-12-24T03:27:24.073Z"
     },
     {
       "type": "tool_finished",
@@ -34,11 +35,18 @@
         "ev-32",
         "ev-23",
         "ev-140",
-        "ev-53"
+        "ev-53",
+        "ev-138",
+        "ev-146",
+        "ev-130",
+        "ev-18",
+        "ev-39",
+        "ev-85",
+        "ev-17"
       ],
-      "latencyMs": 535,
+      "latencyMs": 413,
       "seq": 3,
-      "ts": "2026-09-04T13:28:27.088Z"
+      "ts": "2026-12-24T03:27:24.486Z"
     },
     {
       "type": "evidence_added",
@@ -92,40 +100,135 @@
           "distance": 0.523897111415863,
           "retrievedBy": "sq1",
           "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-138",
+          "docId": "notes.board-meeting-2026-02-01-summary",
+          "source": "notes",
+          "title": "Board meeting summary — 2026-02-01",
+          "text": "# Board meeting summary — 2026-02-01 Just finishing up the notes from our check-in. The main deck is linked over in [[Board Decks]], but I wanted to drop a quick summary here for the team since everyone's been heads-down on [[Pulse]] infrastructure lately. The big headline from the [[2026-02-01]] board meeting is that Lumen Labs reported $2.1M ARR at the 2026-02-01 board meeting, up from $1.4M the prior quarter. Everyone was pretty stoked about that trajectory, especially given the infrastructure scaling pains we pushed through over the last few months. A lot of the credit goes to the recent push on retention and the new tier rollouts we discussed back in [[Q4 Planning]]. We also touched on upcoming roadmap items for [[Aurora migration]] and how that ties into enterprise readiness, but the financial update was definitely the anchor of the session. Let's make sure we share this milestone in the general chat tomorrow so everyone sees the momentum we're carrying into the next sprint.",
+          "distance": 0.5298894643783569,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-146",
+          "docId": "notes.engineering-onboarding-runbook",
+          "source": "notes",
+          "title": "Engineering onboarding runbook",
+          "text": "# Engineering onboarding runbook Welcome to Lumen Labs! This runbook covers the standard setup process for getting your local development environment ready to work on [[Pulse]] and our associated services. First, make sure you have requested access to our primary GitHub organization through [[IT Operations]]. Once your SSH keys are configured, clone the main repositories. Most of our backend services run locally via Docker, so verify that your Docker Desktop allocation is set to at least 4GB of RAM before spinning up the [[Docker Compose]] stack. For database migrations and local testing, check the [[Database setup]] guide. You will need to install Node.js (version matching `.nvmrc`), Go, and our internal CLI tool, `lumen-ctl`. Once your environment variables are populated from [[1Password]], run `make setup` in the root directory. This will install dependencies, configure pre-commit hooks, and seed your local PostgreSQL instance with dummy data so you can test error tracking and performance analytics modules locally. If you hit any snags during setup, reach out in the `#eng-onboarding` Slack channel or ping your assigned buddy. Welcome aboard!",
+          "distance": 0.5299443006515503,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-130",
+          "docId": "mail.thread-tariq-hire-approval.msg-1",
+          "source": "mail",
+          "title": "Approved — Senior SRE offer",
+          "text": "# Approved — Senior SRE offer Hey Ines, Just catching up on the pipeline and wanted to send this over. Ravi Anand approved hiring Tariq Hassan as Senior SRE on 2025-12-10. Everything looked great during the final loops, and the team was really impressed with his background. Could you please coordinate the start date with him and get the paperwork moving on your end? Let me know if you need any additional details from me to push the offer across the finish line. Thanks, Ravi",
+          "distance": 0.5331548452377319,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-18",
+          "docId": "chat.eng-infra.2026-04-01",
+          "source": "chat",
+          "title": "#eng-infra — 2026-04-01",
+          "text": "# #eng-infra — 2026-04-01 Ines Dubois: morning Tariq, just checking in on the aurora migration prep stuff for this week Tariq Hassan: hey Ines! yep, chipping away at it. mostly just reviewing the existing runbooks and making sure we have all our bases covered Ines Dubois: sounds good, nothing urgent blocking you right now? Tariq Hassan: nope, all smooth so far. will ping you if anything weird comes up while I'm going through the docs Ines Dubois: perfect, thanks!",
+          "distance": 0.5337596535682678,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-39",
+          "docId": "chat.random.2026-03-03",
+          "source": "chat",
+          "title": "#random — 2026-03-03",
+          "text": "# #random — 2026-03-03 Grace Oduya: Has anyone tried that new noodle place down the block yet? Tariq Hassan: Oh, the one next to the dry cleaner? I walked past it this morning. Looked pretty packed. Grace Oduya: Exactly that one. I keep hearing mixed things about their dumplings. Tariq Hassan: Honestly, I'm leaning toward the taco truck today anyway if the weather holds up. Grace Oduya: Fair enough. It is actually nice out for once. Save me a spot in line if you head out early!",
+          "distance": 0.5356480479240417,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-85",
+          "docId": "mail.thread-helios-date-change.msg-3",
+          "source": "mail",
+          "title": "Re: Helios launch date — need options",
+          "text": "# Re: Helios launch date — need options Hi Ravi and Amara, Thanks for walking through the latest telemetry and stress test numbers this morning. Looking at where we are with Pulse's underlying infrastructure and the remaining error tracking tweaks, I'm ready to make the call. I officially approve the revised Helios launch date of 2026-04-21, as of today, 2026-02-20. Please go ahead and coordinate with the board and our customer-facing teams to get everyone aligned on this timeline. Let's make sure our messaging is clear and that support has all the resources they need ahead of April. If anyone needs the approval in writing for the board pack, cite this email. Best, Priya Raman VP Product, Lumen Labs",
+          "distance": 0.5362509489059448,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
+        },
+        {
+          "evidenceId": "ev-17",
+          "docId": "chat.eng-infra.2026-02-10",
+          "source": "chat",
+          "title": "#eng-infra — 2026-02-10",
+          "text": "# #eng-infra — 2026-02-10 Tariq Hassan: hey @Ines just a heads up, we should probably check the staging SSL certs this week before they sneak up on us Ines Dubois: Oh good catch. Let me pull up the rotation calendar. Are we doing the wildcard one too? Tariq Hassan: yeah might as well knock them both out while we're in there, keeps things clean Ines Dubois: Sounds good. I'll drop a quick reminder in the channel tomorrow morning so nobody gets surprised if staging blips for a second. Tariq Hassan: perfect, thanks!",
+          "distance": 0.5379354953765869,
+          "retrievedBy": "sq1",
+          "tool": "all_sources_search"
         }
       ],
       "seq": 4,
-      "ts": "2026-09-04T13:28:27.088Z"
+      "ts": "2026-12-24T03:27:24.486Z"
     },
     {
       "type": "reflect_done",
       "gapFound": false,
       "followUps": [],
       "seq": 5,
-      "ts": "2026-09-04T13:28:27.701Z"
+      "ts": "2026-12-24T03:27:28.698Z"
     },
     {
       "type": "token_delta",
-      "text": "Tariq Hassan's official start date at Lumen Labs was 2026-01-05.",
+      "text": "Tariq Hassan's official start date at Lumen Labs was 2026-01-05 [3].",
       "seq": 6,
-      "ts": "2026-09-04T13:28:28.446Z"
+      "ts": "2026-12-24T03:27:31.773Z"
+    },
+    {
+      "type": "memory_written",
+      "refs": [
+        {
+          "id": "turn-549f0fc3-54c7-431a-b0b6-dc0448a2c730",
+          "kind": "session_turn",
+          "text": "When did Tariq Hassan start at Lumen Labs? — Tariq Hassan's official start date at Lumen Labs was 2026-01-05 [3]."
+        }
+      ],
+      "seq": 7,
+      "ts": "2026-12-24T03:27:31.773Z"
     },
     {
       "type": "run_finished",
       "answer": {
-        "text": "Tariq Hassan's official start date at Lumen Labs was 2026-01-05.",
-        "citations": [],
+        "text": "Tariq Hassan's official start date at Lumen Labs was 2026-01-05 [3].",
+        "citations": [
+          {
+            "marker": 3,
+            "evidenceId": "ev-23"
+          }
+        ],
         "abstained": false
       },
-      "citations": [],
+      "citations": [
+        {
+          "marker": 3,
+          "evidenceId": "ev-23"
+        }
+      ],
       "usage": {
-        "inputTokens": 2886,
-        "outputTokens": 397
+        "inputTokens": 5195,
+        "outputTokens": 138
       },
-      "costUsd": null,
-      "latencyMs": 2522,
-      "seq": 7,
-      "ts": "2026-09-04T13:28:28.447Z"
+      "costUsd": 0.0019035,
+      "latencyMs": 8724,
+      "models": [
+        "gemini/gemini-3.5-flash-lite"
+      ],
+      "seq": 8,
+      "ts": "2026-12-24T03:27:31.779Z"
     }
   ]
 }

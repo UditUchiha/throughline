@@ -106,7 +106,7 @@ document — do not "fix" those.
 ```yaml
   - id: q.<kebab-case-id>
     question: "<Natural question a colleague would ask.>"
-    category: single-hop | multi-hop | temporal | distractor | unanswerable
+    category: single-hop | multi-hop | temporal | distractor | chained | unanswerable
     requiredFacts: [fact.<id>, ...]
     requiredSources: [mail | chat | notes, ...]
     minHops: 0
@@ -116,10 +116,12 @@ document — do not "fix" those.
 
 - `requiredSources` must be the **actual** source types of the `expressedIn` documents. A
   multi-hop question whose facts all live in chat does not test cross-source fan-out.
+- A fact the question uses to describe someone or something without naming it ("the engineer who
+  fixed it") goes in `bridgeFacts`, not `requiredFacts`: it must be retrieved, not stated.
 - `minHops` is *additional* retrieval rounds beyond the first: `0` for single-hop, `≥1` when
   the answer needs facts the first retrieval would not surface together.
 - Every claim in `referenceAnswer` must trace to a listed `requiredFacts` statement.
-- Category targets: ~12 single-hop, ~20 multi-hop, ~8 temporal, ~8 distractor,
+- Category targets: ~12 single-hop, ~20 multi-hop, ~8 temporal, ~8 distractor, ~12 chained,
   ~8 unanswerable. Check the current distribution before adding, and prefer the category that
   is short. Adversarial questions need `adversarial: true` documents with byte-exact `verbatim` bodies.
 

@@ -14,7 +14,7 @@ import { emptyMemoryActivity } from './types';
 import { dirname, join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { loadMarkdownArticles } from '../src/knowledge/markdown-loader';
-import { JudgeClient, judgmentKey } from './harness/judge';
+import { JudgeClient, judgmentKey, needsRegrade } from './harness/judge';
 import { loadEvalLedger } from './ledger';
 import type { EvalRun, EvidenceRecord, JudgeVerdict } from './types';
 
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
       let verdict: JudgeVerdict;
       try {
         verdict = cached ?? (await judge.judge(question, run));
-        if (!cached) writeCachedVerdict(path, verdict);
+        if (!cached && !needsRegrade(verdict)) writeCachedVerdict(path, verdict);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.log(`  !!   ${item.id.padEnd(32)} judge failed: ${message.split('\n')[0]}`);

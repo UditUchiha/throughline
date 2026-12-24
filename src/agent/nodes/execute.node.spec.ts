@@ -237,4 +237,26 @@ describe('ExecuteNode', () => {
     expect(log).toHaveLength(0);
     expect((update.subQuestions as SubQuestion[])[0].status).toBe('failed');
   });
+
+  it('searches deeper for the question as asked than for a sub-question', async () => {
+    const depths: Record<string, number | undefined> = {};
+    const tool: AgentTool = {
+      name: 'mail_search',
+      description: 'mail',
+      inputSchema: { type: 'object' },
+      execute: ({ query, topK }) => {
+        depths[query] = topK;
+        return Promise.resolve([]);
+      },
+    };
+    const pending = { tool: 'mail_search', status: 'pending', hop: 0 } as const;
+    await new ExecuteNode(new ToolRegistry([tool]), noTracing()).run(
+      state([
+        { id: 'sq0', text: 'q', ...pending },
+        { id: 'sq1', text: 'one part of q', ...pending },
+      ]),
+      graphConfig().config,
+    );
+    expect(depths).toEqual({ q: 12, 'one part of q': undefined });
+  });
 });

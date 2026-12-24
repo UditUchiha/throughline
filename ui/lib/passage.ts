@@ -101,9 +101,9 @@ export function claimsFor(answerText: string, marker: number): string[] {
 /**
  * Which unit of the passage best supports a claim.
  *
- * A word-overlap guess, not a proof: the server verifies that a quoted excerpt
- * exists before it cites a passage, but the excerpt is not on the event stream,
- * so the reader is pointed at the most likely sentence instead.
+ * A word-overlap guess, not a proof: the server checks that a cited passage
+ * exists, not which sentence in it was used, so the reader is pointed at the
+ * most likely one.
  */
 export function supportingUnit(units: PassageUnit[], claim: string): number | null {
   const claimWords = contentWords(claim);

@@ -32,9 +32,10 @@ import type { EvalQuestion, EvalRun, FactVerdict, JudgeVerdict } from '../types'
  */
 
 const factStatuses = ['covered', 'partial', 'missing', 'contradicted'] as const;
-// v2: one retry for a reply that fails to parse or quote the answer, and an unconfirmed
-// fact no longer counts as a missing one. Bumping it invalidates every cached verdict.
-export const JUDGE_RUBRIC = 'fact-grading-v2';
+// v3: a fact is graded on what the question asks for, not on every detail in its statement;
+// v2 marked "when was it released?" partial for leaving out what the release added.
+// Bumping it invalidates every cached verdict.
+export const JUDGE_RUBRIC = 'fact-grading-v3';
 
 const VERDICT_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -56,7 +57,8 @@ const VERDICT_SCHEMA: Record<string, unknown> = {
     correctness: {
       type: 'string',
       enum: ['correct', 'partial', 'incorrect'],
-      description: 'Does the answer state what the reference answer and required facts state?',
+      description:
+        'Does the answer state everything the question asks for, as the answer key has it?',
     },
     citationSupport: {
       type: 'string',
@@ -77,25 +79,31 @@ const VERDICT_SCHEMA: Record<string, unknown> = {
 const SYSTEM_PROMPT = `You grade an assistant's answer against a hand-authored answer key. You are
 not answering the question yourself.
 
-You are given: the question, the reference answer, the ground-truth facts a correct answer must
-convey, the assistant's answer, and the passages the assistant cited.
+You are given: the question, the reference answer, the ground-truth facts behind it, the
+assistant's answer, and the passages the assistant cited.
 
-First score each required fact by its exact ID. Use only what the assistant actually wrote.
+First read the question and decide what it asks for: each who, what, when, why and how much. A fact
+statement often holds more than that. Grade a fact only on the parts the question asks for. Never
+lower a grade for leaving out a detail nobody asked about, even if the reference answer has it.
+
+Then score each required fact by its exact ID. Use only what the assistant actually wrote.
 The reference and passages can establish what is true but cannot supply words missing from the answer.
 For each fact return status, answerQuotes (short exact substrings of the assistant's answer)
-and a reason naming any missing or wrong detail. A paraphrase of the fact counts if the quoted
+and a reason naming any missing or wrong detail that the question asks for. A paraphrase of the fact counts if the quoted
 answer conveys it. A citation number alone proves nothing about what the answer states.
-- covered: the quotes convey the full fact, including who did what, dates, conditions and amounts.
-- partial: the quotes convey part of the fact. Check each person and action in a compound fact.
-  Describing an incident does not identify who flagged it or who decided its outcome.
-- missing: the answer supplies no part of this fact. Return an empty quote list.
-- contradicted: the quoted answer makes an incompatible claim.
+- covered: the quotes convey every part of the fact that the question asks for. If the question is
+  answered in full without this fact, quote the sentence that answers it.
+- partial: the quotes convey some of what the question asks for from this fact, but not all.
+- missing: the question asks for this fact and the answer supplies no part of it. Return an empty
+  quote list.
+- contradicted: the quoted answer makes an incompatible claim, whether or not the question asked for
+  that detail. An outdated value given as the current one is contradicted.
 Give one entry per required ID, or [] when there are no required facts.
 
 correctness
-- "correct": every ground-truth fact the question asks for is stated, and nothing stated
-  contradicts the reference answer. Extra true detail is fine. Different wording is fine.
-- "partial": some required facts are there and some are missing, or one detail is wrong.
+- "correct": everything the question asks for is stated, and nothing stated contradicts the
+  reference answer. Extra true detail is fine. Different wording is fine.
+- "partial": something the question asks for is missing, or one detail is wrong.
 - "incorrect": the substance is wrong, or the answer refuses when the corpus can answer.
 
 citationSupport
@@ -358,7 +366,7 @@ function renderPrompt(question: EvalQuestion, run: EvalRun): string {
     'Reference answer:',
     question.referenceAnswer,
     '',
-    'Ground-truth facts a correct answer must convey:',
+    'Ground-truth facts (grade only the parts the question asks for):',
     facts,
     '',
     "Assistant's answer:",

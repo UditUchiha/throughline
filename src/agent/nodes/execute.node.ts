@@ -8,6 +8,10 @@ import { ToolRegistry } from '../tools/tool-registry';
 import type { AgentToolInput } from '../tools/agent-tool';
 import { LangSmithTracing } from '../../observability/langsmith-tracing.service';
 
+// The question as asked gets a deeper search: its wording sits near every document it needs,
+// but the second or third of them often ranks below the default cut.
+const ASKED_QUESTION_TOP_K = 12;
+
 interface SubQuestionOutcome {
   subQuestion: SubQuestion;
   evidence: Evidence[];
@@ -58,7 +62,9 @@ export class ExecuteNode {
         this.logger.warn('Unsatisfiable sub-question dependencies; running remaining in parallel');
       }
 
-      const outcomes = await Promise.all(batch.map((sq) => this.runOne(sq, emit, signal)));
+      const outcomes = await Promise.all(
+        batch.map((sq) => this.runOne(sq, state.question, emit, signal)),
+      );
 
       for (const outcome of outcomes) {
         subQuestions.push(outcome.subQuestion);
@@ -76,6 +82,7 @@ export class ExecuteNode {
 
   private async runOne(
     subQuestion: SubQuestion,
+    question: string,
     emit: ReturnType<typeof createEmitter>['emit'],
     signal: AbortSignal,
   ): Promise<SubQuestionOutcome> {
@@ -118,7 +125,11 @@ export class ExecuteNode {
       const execute = this.tracing.traceTool(tool.name, (input: AgentToolInput) =>
         tool.execute(input),
       );
-      const chunks = await execute({ query: subQuestion.text, signal });
+      const chunks = await execute({
+        query: subQuestion.text,
+        ...(subQuestion.text === question ? { topK: ASKED_QUESTION_TOP_K } : {}),
+        signal,
+      });
       const evidence: Evidence[] = chunks.map((chunk) => ({
         evidenceId: mintEvidenceId(chunk.chunkId),
         docId: chunk.docId,

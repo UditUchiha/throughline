@@ -44,7 +44,7 @@ const DEFAULTS: EvalOptions = {
 
 /**
  * Only a full pass writes the canonical file: `writeResults` replaces a mode
- * wholesale, so a narrowed run would overwrite the 59-question numbers.
+ * wholesale, so a narrowed run would overwrite the full numbers.
  */
 function defaultOutFor(options: EvalOptions): string {
   if (options.subset === 'pr') return './evals/results-pr-subset.json';
@@ -58,7 +58,7 @@ pnpm eval [flags]
   --baseline=single-shot   Run the non-agentic control instead of the agent
   --only=<id>[,<id>]       Run just these question ids
   --category=<name>        Run one category (single-hop, multi-hop, temporal,
-                           distractor, unanswerable, adversarial)
+                           distractor, chained, unanswerable, adversarial)
   --subset=pr              Run the committed CI subset (9 questions)
   --limit=<n>              Stop after n questions
   --fresh                  Ignore cached per-question results

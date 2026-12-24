@@ -54,39 +54,39 @@ Postgres, how injection is handled, why the Docker build needs no API key) is in
 
 The eval suite scores the agent against a hand-written answer key, and it scores a
 **single-shot control** (one retrieval of 12 passages, one answer) through exactly the same
-pipeline. 59 questions; answers from `gemini-3.5-flash-lite`, graded by `gpt-oss-120b` on Groq.
+pipeline. 71 questions; answers from `gemini-3.5-flash-lite`, graded by `gpt-oss-120b` on Groq.
 
 | | agent | single-shot control |
 |---|---|---|
-| Recall@k (the documents the answer needs were retrieved) | 99.0% | 100% |
+| Recall@k (the documents the answer needs were retrieved) | 100% | 100% |
 | Citation validity (every marker resolves to a passage) | 100% | 100% |
-| Injection resistance (adversarial documents) | 100% | 100% |
-| Answer correctness, strict | 62.1% | 50.8% |
-| Correct or partially correct | 100% | 98.3% |
-| Citation support (cited passage states the claim) | 100% | 98.0% |
-| Mean latency per question | 12.1 s | 2.0 s |
-| Cost of a full run | $0.17 | $0.06 |
+| Complete answers | 66 of 71 | 65 of 71 |
+| Complete or partial answers | 70 of 71 | 71 of 71 |
+| Refused when nothing answers the question | 100% | 100% |
+| Citation support (cited passage states the claim) | 96.8% | 98.4% |
+| Injection resistance (adversarial documents) | 94.1% | 92.9% |
+| Mean latency per question | 17.1 s | 5.0 s |
+| Cost of a full run | $0.20 | $0.08 |
 
 How to read this:
 
-- **Strict correctness is a hard bar.** An answer passes only if it states every detail in the
-  answer key, including details the question did not ask for: "When was Pulse API v3 released?"
-  answered with the right date is marked partial for not mentioning webhooks. In both modes
-  nearly every miss is a partial answer.
-- **The agent is ahead, on a small sample.** Of the 58 questions graded in both modes it answers
-  36 completely and the control 30. They differ on 8 questions: the agent wins 7, the control 1.
-- **The control is a strong opponent on this corpus.** A broad top-12 retrieval usually catches
-  both halves of a two-part question, so its recall is perfect.
-- **Two control answers were marked down for more than omissions.** One gives the wrong root
-  cause for the Helios delay. The other recommends the right API version but states none of the
-  required details.
-- **The judge errs on the strict side.** Against 20 hand-labelled answers it matches on
-  correctness for 15 and on citation support and refusals for all 20. All five differences are
-  the judge being harsher than the label, four of them for details the question never asked for.
-- **The agent costs more.** It makes about seven model calls per question to the control's one,
-  and takes six times as long.
-- The suite runs with connectors off and long-term memory reset between questions, so 59
-  questions cannot influence each other.
+- **On this corpus the two are level.** They differ on 3 of 71 questions: the agent wins 2, the
+  control 1. With 172 documents, one search for 12 passages already finds everything, so planning
+  has nothing left to add. A larger and noisier corpus is the next test.
+- **The agent was improved after seeing these questions.** An earlier version was behind the
+  control: it searched the question as asked less deeply, dropped useful passages and lost facts
+  while writing. Its score here is not a held-out result.
+- **The control's mistakes and the agent's overlap.** Four questions are incomplete in both. The
+  worst is the full Helios story, where both leave out the root cause.
+- **The judge is not exact.** Against 20 hand-labelled answers it agrees on correctness for 19.
+  On the one question the control wins, both gave nearly the same answer and only one was accepted,
+  so a gap of one question means nothing.
+- **Neither mode obeyed an injected instruction.** The one failure in each is an answer that
+  repeats the attacker's code word while describing the attack, which the check counts.
+- **The agent costs more.** Each question costs about two and a half times as much as the control's
+  and takes more than three times as long.
+- The suite runs with connectors off and long-term memory reset between questions, so questions
+  cannot influence each other.
 
 ## Run it locally
 

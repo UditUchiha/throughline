@@ -106,8 +106,10 @@ describe('applyEvent over recorded runs', () => {
 describe('citedEvidence', () => {
   /** Synthesis sorts and truncates evidence before numbering: `[5]` is not the fifth chunk. */
   it('maps markers by the citation table, never by arrival order', () => {
-    const view = replay('second-hop-board-outcomes');
-    const cited = citedEvidence(view.evidence, view.citations);
+    const view = replay('helios-project-update');
+    // Reversed, because in a recording the markers can happen to match arrival order.
+    const evidence = [...view.evidence].reverse();
+    const cited = citedEvidence(evidence, view.citations);
 
     expect(view.citations.length).toBeGreaterThan(0);
 
@@ -115,15 +117,13 @@ describe('citedEvidence', () => {
       const entry = cited.find((item) => item.marker === citation.marker);
       expect(entry?.evidence.evidenceId).toBe(citation.evidenceId);
 
-      const arrivalIndex = view.evidence.findIndex(
-        (evidence) => evidence.evidenceId === citation.evidenceId,
-      );
+      const arrivalIndex = evidence.findIndex((item) => item.evidenceId === citation.evidenceId);
       expect(arrivalIndex).toBeGreaterThanOrEqual(0);
     }
 
     const anyDisagreement = view.citations.some(
       (citation) =>
-        view.evidence.findIndex((evidence) => evidence.evidenceId === citation.evidenceId) !==
+        evidence.findIndex((item) => item.evidenceId === citation.evidenceId) !==
         citation.marker - 1,
     );
     expect(anyDisagreement).toBe(true);

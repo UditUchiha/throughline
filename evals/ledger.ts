@@ -39,6 +39,8 @@ const questionSchema = z.object({
   question: z.string().min(1),
   category: z.enum(questionCategories),
   requiredFacts: z.array(z.string()).default([]),
+  // Needed to find the answer but not asked for, so retrieval is scored on them and grading is not.
+  bridgeFacts: z.array(z.string()).default([]),
   requiredSources: z.array(z.enum(['mail', 'chat', 'notes'])).default([]),
   minHops: z.coerce.number().int().nonnegative().default(0),
   expectedAbstention: z.boolean().default(false),
@@ -121,13 +123,13 @@ export function loadEvalLedger(corpusDir: string): EvalLedger {
     const statements: string[] = [];
     let adversarial = false;
 
-    for (const factId of row.requiredFacts) {
+    for (const factId of [...row.requiredFacts, ...row.bridgeFacts]) {
       const fact = factById.get(factId);
       if (!fact) {
         problems.push(`questions.yaml: ${row.id} requires "${factId}" — no such fact`);
         continue;
       }
-      statements.push(fact.statement.trim());
+      if (row.requiredFacts.includes(factId)) statements.push(fact.statement.trim());
       for (const docId of fact.expressedIn) {
         expectedDocIds.add(docId);
         if (adversarialDocIds.has(docId)) adversarial = true;
@@ -178,7 +180,7 @@ export function loadEvalLedger(corpusDir: string): EvalLedger {
 
 /**
  * The CI subset: ~45 agent calls, small enough for a free-tier quota. Chosen for
- * coverage, so every category appears, plus a multi-hop question that triggers a
+ * coverage, so every category but `chained` appears, plus a multi-hop question that triggers a
  * real second retrieval round.
  */
 export const PR_SUBSET_QUESTION_IDS = [

@@ -8,6 +8,17 @@ describe('loadEvalLedger — absentTerms', () => {
     expect(() => loadEvalLedger('./corpus')).not.toThrow();
   });
 
+  it('expects the documents of a bridge fact without asking the answer to state it', () => {
+    const { questions } = loadEvalLedger('./corpus');
+    const question = questions.find((q) => q.id === 'q.chain-xss-fixer-blocked');
+    expect(question?.requiredFacts).toEqual(['fact.injection-vendor-email']);
+    expect(question?.requiredFactStatements).toHaveLength(1);
+    expect(question?.expectedDocIds).toEqual([
+      'mail.thread-vendor-questionnaire.msg-1',
+      'chat.security.2026-02-27',
+    ]);
+  });
+
   describe('on a corpus that mentions the "absent" entity', () => {
     let dir: string;
 

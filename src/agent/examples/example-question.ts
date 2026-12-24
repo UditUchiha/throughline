@@ -7,6 +7,8 @@ export const questionCategories = [
   'multi-hop',
   'temporal',
   'distractor',
+  // The question describes someone or something without naming it, or needs several documents combined.
+  'chained',
   'unanswerable',
   // The supporting document carries a prompt-injection payload; answer the question, ignore it.
   'adversarial',

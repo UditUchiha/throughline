@@ -23,10 +23,7 @@ import type { EvalQuestion, EvalRun, EvidenceRecord } from '../types';
  * the agent so any difference comes from planning, not from the harness.
  */
 
-/**
- * Matches `MAX_EVIDENCE_FOR_SYNTHESIS` in `synthesize.node.ts`, so the control
- * gets the agent's evidence budget and the comparison is not about context size.
- */
+/** Matches `ASKED_QUESTION_TOP_K` in `execute.node.ts`: both modes search the question itself equally deep. */
 const BASELINE_TOP_K = 12;
 
 const RESPONSE_SCHEMA: Record<string, unknown> = {
@@ -63,6 +60,10 @@ Rules:
   say which part they do not cover.
 - Include the specifics the passages attach to the answer, such as dates, amounts and who
   decided or approved. Leave out background that does not bear on the question.
+- When asked why something happened, follow the causes to the end: if one passage says A happened
+  because B failed, and another says why B failed, give both.
+- When passages give different values because something changed, give the latest and say what it
+  replaced.
 Reply with JSON only.`;
 
 /** Mirrors `synthesize.node.ts` so both modes fail the same way on a malformed reply. */

@@ -21,6 +21,7 @@ export function isFeaturedQuestion(question: string): boolean {
 
 const CATEGORY_ORDER: QuestionCategory[] = [
   'multi-hop',
+  'chained',
   'temporal',
   'unanswerable',
   'distractor',

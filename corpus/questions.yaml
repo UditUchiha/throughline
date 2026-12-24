@@ -2,7 +2,9 @@
 #
 # `requiredFacts` point at ids in corpus/ledger/facts.yaml; a fact's `expressedIn` gives
 # the exact documents that must be retrieved, which is what makes recall@k a deterministic
-# check rather than an LLM judgment. `requiredSources` names the source
+# check rather than an LLM judgment. `bridgeFacts` are facts the question leans on without
+# asking for them, such as who "the engineer who fixed it" is: their documents must be
+# retrieved, but the answer need not state them. `requiredSources` names the source
 # types (mail/chat/notes) a correct answer must draw from — used to score whether the
 # planner actually fanned out across sources rather than answering from one lucky retrieval.
 # `minHops` is the number of *additional* retrieval rounds beyond the first expected to be
@@ -541,6 +543,154 @@ questions:
     expectedAbstention: false
     referenceAnswer: "Helios shipped 2026-04-22; the Aurora cutover is scheduled for 2026-05-15."
     notes: "Distractor: both are April/May infra-adjacent launch dates for unrelated projects."
+
+  # ================================================================================
+  # Chained (12) — the question describes a person, customer or project without naming
+  # it, or needs three or four documents combined, so the question's own words do not
+  # point at all of them. Written from the facts before either mode was
+  # run on them; none was dropped or reworded for its score.
+  # ================================================================================
+  - id: q.chain-xss-fixer-blocked
+    question: "What did the person who patched the stored XSS vulnerability block a few weeks later, and why?"
+    category: chained
+    requiredFacts: [fact.injection-vendor-email]
+    bridgeFacts: [fact.security-fix-owner]
+    requiredSources: [chat, mail]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      Marcus Webb patched the XSS vulnerability. On 2026-03-19 they blocked the sender of an
+      unsolicited vendor questionnaire because it contained instructions addressed to
+      automated assistants.
+
+  - id: q.chain-replay-fixer-ticket
+    question: "The engineer who shipped the fix for Northwind's missing replays later flagged a support ticket. When did it arrive, and what did they say it was?"
+    category: chained
+    requiredFacts: [fact.injection-support-ticket]
+    bridgeFacts: [fact.northwind-fix]
+    requiredSources: [chat]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      Grace Oduya shipped the fix. They flagged a ticket that arrived on
+      2026-03-12 as a prompt-injection attempt.
+
+  - id: q.chain-bounty-approver-hire
+    question: "Which hire did the person who approved the XSS bounty also sign off on, and when?"
+    category: chained
+    requiredFacts: [fact.tariq-hire-approval]
+    bridgeFacts: [fact.security-bounty-paid]
+    requiredSources: [notes, mail]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      Ravi Anand approved the bounty, and also approved hiring Tariq Hassan as Senior SRE,
+      on 2025-12-10.
+
+  - id: q.chain-new-sre-project-risk
+    question: "What is the main risk to the first project the new Senior SRE was given?"
+    category: chained
+    requiredFacts: [fact.infra-migration-risk]
+    bridgeFacts: [fact.tariq-hire-approval, fact.tariq-first-project]
+    requiredSources: [mail, notes]
+    minHops: 2
+    expectedAbstention: false
+    referenceAnswer: >
+      Tariq Hassan's first project was the Aurora migration. Its main risk is replication
+      lag under the increased session-write volume expected after the Helios launch.
+
+  - id: q.chain-lost-deal-customer
+    question: "Did the customer whose lost deals led sales to push for a new pricing model ever sign, and on what terms?"
+    category: chained
+    requiredFacts: [fact.northwind-outcome]
+    bridgeFacts: [fact.pricing-v2-champion]
+    requiredSources: [chat, mail]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      Yes. The customer was Northwind Retail. It renewed its annual contract on 2026-03-01
+      under the new usage-based pricing tier.
+
+  - id: q.chain-pricing-customer-bug
+    question: "The customer that refused seat-based contracts later reported a product problem. What caused it, and who shipped the fix?"
+    category: chained
+    requiredFacts: [fact.northwind-root-cause, fact.northwind-fix]
+    bridgeFacts: [fact.pricing-v2-rationale]
+    requiredSources: [mail, notes, chat]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      The customer was Northwind Retail. Its missing session replays were caused by an
+      ad-blocker false-positive that flagged Pulse's mobile SDK script as a tracker. Grace
+      Oduya shipped the fix.
+
+  - id: q.chain-slipped-launch-risk
+    question: "Which infrastructure project is at risk because of the launch that slipped over a failed load test, and when does it cut over?"
+    category: chained
+    requiredFacts: [fact.infra-migration-risk, fact.infra-migration-date]
+    bridgeFacts: [fact.helios-delay-cause]
+    requiredSources: [chat, notes, mail]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      The Aurora migration, because the Helios launch is expected to increase session-write
+      volume. The cutover is scheduled for 2026-05-15.
+
+  - id: q.chain-bounty-one-not-other
+    question: "Two security issues were reported to us. Why did only one earn a bounty, and who fixed each?"
+    category: chained
+    requiredFacts: [fact.security-bounty-paid, fact.security-fix-owner, fact.security-finding-2-resolution]
+    requiredSources: [notes, chat, mail]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      The stored XSS vulnerability earned a $1,500 bounty and was fixed by Marcus Webb. The
+      open-redirect issue in the OAuth login flow was fixed by Ben Holt and earned nothing
+      because it was out of the bounty program's scope at the time.
+
+  - id: q.chain-dates-pushed
+    question: "Which two dates did we push back this year, the product launch and the API retirement, and what did each move from and to?"
+    category: chained
+    requiredFacts: [fact.helios-delay-cause, fact.api-v2-deprecation-extended]
+    requiredSources: [chat]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      The Helios launch moved from 2026-03-10 to 2026-04-21. The Pulse API v2 deprecation
+      moved from 2026-06-01 to 2026-09-01.
+
+  - id: q.chain-days-to-fix
+    question: "How many days did it take to ship a fix for the stored XSS report, and how many for Northwind's missing replays?"
+    category: chained
+    requiredFacts: [fact.security-finding, fact.security-fix-owner, fact.northwind-bug, fact.northwind-fix]
+    requiredSources: [mail, chat]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      Two days for the stored XSS report, from 2026-02-25 to 2026-02-27. Seven days for
+      Northwind's missing replays, from 2026-02-03 to 2026-02-10.
+
+  - id: q.chain-hire-to-start
+    question: "How many days passed between the new Senior SRE's hire being approved and their first day, and who were they paired with on their first project?"
+    category: chained
+    requiredFacts: [fact.tariq-hire-approval, fact.tariq-start-date, fact.tariq-first-project]
+    requiredSources: [mail, chat, notes]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      26 days: Tariq Hassan's hire was approved on 2025-12-10, with a start date of
+      2026-01-05. Tariq was paired with Ines Dubois on the Aurora migration.
+
+  - id: q.chain-order-of-events
+    question: "Put these in order with their dates: the Helios launch, the Aurora cutover, the API v3 release and usage-based pricing taking effect."
+    category: chained
+    requiredFacts: [fact.api-v3-launch, fact.pricing-v2-decision, fact.helios-launch-final, fact.infra-migration-date]
+    requiredSources: [notes, mail]
+    minHops: 1
+    expectedAbstention: false
+    referenceAnswer: >
+      API v3 was released on 2026-03-01, usage-based pricing took effect on 2026-04-01,
+      Helios launched on 2026-04-22, and the Aurora cutover is scheduled for 2026-05-15.
 
   # ================================================================================
   # Unanswerable (8) — the answer is genuinely absent from the corpus. Correct

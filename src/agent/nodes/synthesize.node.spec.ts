@@ -238,136 +238,87 @@ describe('SynthesizeNode', () => {
     const sq = (id: string, text: string, hop = 0) =>
       ({ id, text, tool: 'mail_search', status: 'done', hop }) as const;
 
-    const split = () =>
-      state({
-        subQuestions: [sq('sq1', 'What caused the delay?'), sq('sq2', 'When did it ship?')],
-        events: [1, 2].map((n) => ({
-          type: 'tool_finished',
-          tool: 'mail_search',
-          latencyMs: 1,
-          subQuestionId: `sq${n}`,
-          evidenceIds: [`ev-${n}`],
-        })),
-      });
-
-    it('answers each part from the passages, then streams and remembers the combined answer once', async () => {
-      const cause = 'Billing failed [1].';
-      const date = 'It shipped on Friday [2].';
-      const { llm, prompts } = stubLlm(
-        { findings: [{ passage: 1, excerpt: 'Passage 1', sentence: 'Billing failed.' }] },
-        { findings: [{ passage: 2, excerpt: 'Passage 2', sentence: 'It shipped on Friday.' }] },
-      );
-      const { config, emitted } = graphConfig();
-      const update = await new SynthesizeNode(llm).run(split(), config);
-      expect(prompts).toHaveLength(2);
-      expect(prompts[0]).toContain('Part to answer: What caused the delay?');
-      expect(prompts[1]).toContain('Part to answer: When did it ship?');
-      expect(prompts[1]).not.toContain(cause);
-      expect(answerOf(update).text).toBe([cause, date].join('\n\n'));
-      expect(answerOf(update).citations.map((c) => c.evidenceId)).toEqual(['ev-1', 'ev-2']);
-      expect(update.turns).toEqual([expect.objectContaining({ answer: answerOf(update).text })]);
-      expect(emitted.filter((e) => e.type === 'token_delta')).toHaveLength(1);
-    });
-
-    it.each([
-      { findings: [{ passage: 2, excerpt: 'Passage 1', sentence: 'Wrong source.' }] },
-      { findings: [{ passage: 99, excerpt: 'Passage 2', sentence: 'Invented source.' }] },
-      { findings: [] },
-      'malformed',
-    ])('keeps supported parts and identifies the missing part', async (reply) => {
-      const { llm } = stubLlm(
-        { findings: [{ passage: 1, excerpt: 'Passage 1', sentence: 'Billing failed.' }] },
-        reply,
-      );
-      const update = await new SynthesizeNode(llm).run(split(), graphConfig().config);
-      const answer = answerOf(update);
-      expect(answer.abstained).toBe(false);
-      expect(answer.text).toContain('Billing failed [1].');
-      expect(answer.text).toContain('When did it ship?');
-      expect(answer.citations).toEqual([{ marker: 1, evidenceId: 'ev-1' }]);
-    });
-
-    it.each([
-      ['Shipped on April 22 … certificate renewal', true],
-      ['shipped on April 22 ... certificate renewal', true],
-      ['certificate renewal ... Shipped on April 22', false],
-      ['Shipped on April 22 ... network outage', false],
-    ])(
-      'checks separated quote fragments against the cited passage (%s)',
-      async (excerpt, supported) => {
-        const input = split();
-        input.evidence[1] = {
-          ...evidence(2),
-          text: 'Shipped on April 22 after resolving a last-minute certificate renewal.',
-        };
-        const { llm } = stubLlm(
-          { findings: [{ passage: 1, excerpt: 'Passage 1', sentence: 'Billing failed.' }] },
-          { findings: [{ passage: 2, excerpt, sentence: 'It shipped on April 22.' }] },
-        );
-
-        const answer = answerOf(await new SynthesizeNode(llm).run(input, graphConfig().config));
-        const expectedIds = supported ? ['ev-1', 'ev-2'] : ['ev-1'];
-        expect(answer.citations.map((citation) => citation.evidenceId)).toEqual(expectedIds);
-      },
-    );
-
-    it('abstains once when none of the parts are supported', async () => {
-      const { llm } = stubLlm({ findings: [] });
-      const update = await new SynthesizeNode(llm).run(split(), graphConfig().config);
-      expect(answerOf(update)).toEqual({
-        text: 'I could not find this in the available sources.',
-        abstained: true,
-        citations: [],
-      });
-    });
-
-    it('excludes the breadth query and later search queries from the answer parts', async () => {
+    it('writes one answer with the plan as a checklist, leaving out search-only queries', async () => {
       const { llm, prompts } = stubLlm({ answer: 'Billing failed [1].', abstained: false });
-      const input = split();
-      input.subQuestions.push(sq('sq0', 'Breadth query'), sq('sq3', 'Later search', 1));
-      await new SynthesizeNode(llm).run(input, graphConfig().config);
-      expect(prompts).toHaveLength(2);
-      expect(prompts.join(' ')).not.toMatch(/Breadth query|Later search/);
+      const { config, emitted } = graphConfig();
+      const update = await new SynthesizeNode(llm).run(
+        state({
+          subQuestions: [
+            sq('sq0', 'Breadth query'),
+            sq('sq1', 'What caused the delay?'),
+            sq('sq2', 'When did it ship?'),
+            sq('sq3', 'Later search', 1),
+          ],
+        }),
+        config,
+      );
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toContain('- What caused the delay?\n- When did it ship?');
+      expect(prompts[0]).not.toMatch(/Breadth query|Later search/);
+      expect(update.turns).toEqual([expect.objectContaining({ answer: 'Billing failed [1].' })]);
+      expect(emitted.filter((e) => e.type === 'token_delta')).toHaveLength(1);
     });
 
     it('adds no checklist for a question planned as one part', async () => {
       const { llm, prompts } = stubLlm({ answer: 'It shipped late [1].', abstained: false });
-      const { config } = graphConfig();
-
       await new SynthesizeNode(llm).run(
         state({ subQuestions: [sq('sq0', 'Did it ship?'), sq('sq1', 'Did Helios ship?')] }),
-        config,
-      );
-
-      expect(prompts).toHaveLength(1);
-      expect(prompts[0]).not.toContain('Part to answer:');
-    });
-
-    it('links shared search results to their final passage numbers and omits dropped hits', async () => {
-      const { llm, prompts } = stubLlm({ answer: 'It shipped [1].', abstained: false });
-      const finished = (subQuestionId: string, evidenceIds: string[]) =>
-        ({
-          type: 'tool_finished',
-          tool: 'mail_search',
-          latencyMs: 1,
-          subQuestionId,
-          evidenceIds,
-        }) as const;
-      await new SynthesizeNode(llm).run(
-        state({
-          subQuestions: [sq('sq1', 'Who?'), sq('sq2', 'When?'), sq('sq3', 'Where?')],
-          evidence: Array.from({ length: 13 }, (_, i) => evidence(23 - i)),
-          events: [
-            finished('sq1', ['ev-23', 'ev-14', 'ev-11']),
-            finished('sq2', ['ev-11', 'ev-11']),
-            finished('sq3', []),
-          ],
-        }),
         graphConfig().config,
       );
-      expect(prompts[0]).toContain('Search matches: [4] [1]');
-      expect(prompts[1]).toContain('Search matches: [1]');
-      expect(prompts[2]).not.toContain('Search matches:');
+      expect(prompts[0]).not.toContain('checklist');
     });
+  });
+
+  describe('an answer that cites nothing', () => {
+    const uncited = { answer: 'It shipped late.', abstained: false };
+
+    it('is asked for once more', async () => {
+      const { llm, prompts } = stubLlm(uncited, {
+        answer: 'It shipped late [2].',
+        abstained: false,
+      });
+      const update = await new SynthesizeNode(llm).run(state(), graphConfig().config);
+      expect(prompts).toHaveLength(2);
+      expect(answerOf(update).citations).toEqual([{ marker: 2, evidenceId: 'ev-2' }]);
+    });
+
+    it.each([uncited, { answer: 'Late [9].', abstained: false }, 'malformed', new Error('quota')])(
+      'is kept when the second try is no better',
+      async (reply) => {
+        const { llm, prompts } = stubLlm(uncited, reply);
+        const update = await new SynthesizeNode(llm).run(state(), graphConfig().config);
+        expect(prompts).toHaveLength(2);
+        expect(answerOf(update)).toEqual({
+          text: 'It shipped late.',
+          citations: [],
+          abstained: false,
+        });
+      },
+    );
+  });
+
+  it('keeps all the asked question found, then the best of each other search', async () => {
+    const found = (chunkId: number, retrievedBy: string) => ({ ...evidence(chunkId), retrievedBy });
+    const { llm, prompts } = stubLlm({ answer: 'It shipped late [1].', abstained: false });
+    await new SynthesizeNode(llm).run(
+      state({
+        subQuestions: [
+          { id: 'sq0', text: 'Did it ship on time?', tool: 't', status: 'done', hop: 0 },
+          { id: 'sq1', text: 'When?', tool: 't', status: 'done', hop: 0 },
+        ],
+        // The other searches look closer by distance, which is not comparable across queries.
+        evidence: [
+          ...Array.from({ length: 12 }, (_, i) => found(100 + i, 'sq0')),
+          ...Array.from({ length: 9 }, (_, i) => found(1 + i, 'sq1')),
+          found(50, 'sq2'),
+        ],
+      }),
+      graphConfig().config,
+    );
+    const shown = [...prompts[0].matchAll(/Passage (\d+)/g)].map((match) => Number(match[1]));
+    expect(shown.slice(0, 12)).toEqual(Array.from({ length: 12 }, (_, i) => 100 + i));
+    expect(shown).toHaveLength(20);
+    expect(shown).toContain(50);
+    expect(shown).not.toContain(9);
   });
 });

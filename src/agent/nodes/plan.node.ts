@@ -78,15 +78,22 @@ export class PlanNode {
 
     const system = `You plan retrieval for a system searching a company's email, chat and meeting notes.
 
-Write 2 to ${maxFanOut} independent search questions. The answer writer will also use them as a
-checklist, so each must say which details it needs, with no dependence on the other questions.
+Write up to ${maxFanOut} independent search questions, one for each thing the user asks. The answer
+writer will also use them as a checklist, so each must say which details it needs, with no
+dependence on the other questions.
 
 Search targets you may name in your JSON output. These are labels to choose between, not
 functions to call — never emit a tool call, only JSON:
 ${this.tools.describeForPlanner()}
 
 Rules:
+- Word each one as a plain question about the subject. Never mention email, chat, notes or
+  searching in the text; the target already says where to look.
+- Split by what is asked, never by where it might be recorded. Do not ask the same thing twice.
 - Assign each sub-question the single target most likely to hold that evidence.
+- When the user asks for a current or latest value, or whether something changed, ask for the
+  latest value and any later change to it, and use the target that covers every source. Changes are
+  often announced somewhere other than the original.
 - Leave "dependsOn" empty unless a sub-question genuinely cannot be phrased without the answer
   to another. Independent sub-questions run in parallel, so needless dependencies cost latency.
 - Do not invent target names. Use only the names listed above.

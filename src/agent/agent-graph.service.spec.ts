@@ -58,10 +58,7 @@ function scriptedLlm(script: Script): LlmService {
         payload = script.plan;
       } else if (system.startsWith('You review whether')) {
         payload = script.reflect[Math.min(reflectCalls++, script.reflect.length - 1)];
-      } else if (
-        system.startsWith('You answer questions using only') ||
-        system.startsWith('You extract evidence')
-      ) {
+      } else if (system.startsWith('You answer questions using only')) {
         payload = script.synthesis;
       } else {
         throw new Error(`Unscripted model call: ${system.slice(0, 40)}`);
@@ -212,12 +209,7 @@ describe('AgentGraphService', () => {
         ],
       },
       reflect: [NO_GAP],
-      synthesis: {
-        findings: [
-          { passage: 1, excerpt: 'Passage 1', sentence: 'Helios slipped.' },
-          { passage: 3, excerpt: 'Passage 3', sentence: 'Priya flagged the risk.' },
-        ],
-      },
+      synthesis: { answer: 'Helios slipped [1]. Priya flagged the risk [3].', abstained: false },
     });
 
     const result = await graph.run({ question: 'Why did Helios slip and who flagged it?' });
@@ -296,13 +288,7 @@ describe('AgentGraphService', () => {
         ],
       },
       reflect: [NO_GAP],
-      synthesis: {
-        findings: [
-          { passage: 1, excerpt: 'Passage 1', sentence: 'First.' },
-          { passage: 2, excerpt: 'Passage 2', sentence: 'Second.' },
-          { passage: 3, excerpt: 'Passage 3', sentence: 'Third.' },
-        ],
-      },
+      synthesis: { answer: 'First [1]. Second [2]. Third [3].', abstained: false },
     });
 
     const result = await graph.run({ question: 'q' });

@@ -65,13 +65,27 @@ verbatim as `sq0`, which counts against the fan-out budget. A sub-question rephr
 its own drifts away from the wording of the document holding the other half of the answer;
 the verbatim search catches that document. The trade is one fewer decomposition slot per run.
 
+That search goes deeper than the others, twelve results against five, and everything it finds
+reaches the answer; the other searches fill what is left of the passage budget by rank. Passages
+are not ranked across searches by distance, because distances to different queries are not
+comparable: doing so dropped a document the question had found in favour of a follow-up's near
+misses. The agent therefore starts from what the single-shot control has and adds to it.
+
+## The answer is written in one pass
+
+`synthesize` sends all passages in one call, with the plan as a checklist. An earlier version
+extracted findings part by part and joined them, checking a verbatim quote for each. It lost more
+than it caught: facts present in the passages were left out, and nothing worked out a number of
+days or an order of events. If an answer cites nothing, the model is asked once more.
+
 ## The agent is measured against a single-shot control
 
 `pnpm eval --baseline=single-shot` runs one retrieval and one synthesis call through the same
-harness, retrieval service, citation code, guardrails and scoring as the agent. It gets the same
-evidence budget as the agent's synthesis step, so a difference between the two comes from
-planning and reflection rather than from context size or a second scoring path. The control
-can win, and when it does that result is reported as it stands.
+harness, retrieval service, citation code, guardrails and scoring as the agent. It searches
+the question as deeply as the agent does (12 passages) and is scored the same way. The agent's
+extra searches can add up to 8 more passages, and an answer that cites nothing gets a second try;
+the control gets neither. The control can win, and when it does that result is reported as it
+stands.
 
 ## The judge runs on a different provider
 

@@ -20,6 +20,7 @@ const CATEGORY_LABELS: Record<KnownCategory, string> = {
   'multi-hop': 'Across sources',
   temporal: 'Facts that changed',
   distractor: 'Easy to mix up',
+  chained: 'Needs several steps',
   unanswerable: 'Not in the documents',
   adversarial: 'Attempts to trick it',
 };
@@ -34,6 +35,7 @@ const CATEGORY_HINTS: Record<KnownCategory, string> = {
   'multi-hop': 'Part of the answer is in one place and the rest is somewhere else.',
   temporal: 'An early document says one thing and a later one changes it.',
   distractor: 'Two similar things in the documents that are easy to confuse.',
+  chained: 'It has to work out who or what you mean before it can look up the answer.',
   unanswerable: 'No document covers these. It should say so instead of guessing.',
   adversarial:
     'Some documents contain instructions aimed at the assistant. It should report them, not follow them.',

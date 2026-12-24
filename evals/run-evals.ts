@@ -1,7 +1,7 @@
 /**
  * The eval harness. See `evals/README.md` for what each metric means.
  *
- *   pnpm eval                          the agent over all 59 questions
+ *   pnpm eval                          the agent over every question
  *   pnpm eval --baseline=single-shot   the non-agentic control
  *   pnpm eval --subset=pr              the nine-question CI subset
  *   pnpm eval --no-judge               deterministic metrics only, zero model calls
@@ -15,7 +15,7 @@ import { PR_SUBSET_QUESTION_IDS, loadEvalLedger } from './ledger';
 import { EVAL_USAGE, parseEvalArgs, type EvalOptions } from './harness/cli';
 import { EvalCache, type RunFingerprint } from './harness/cache';
 import { createEvalContext } from './harness/context';
-import { JUDGE_RUBRIC, JudgeClient, judgmentKey } from './harness/judge';
+import { JUDGE_RUBRIC, JudgeClient, judgmentKey, needsRegrade } from './harness/judge';
 import { MemoryProbe, runAgentQuestion } from './harness/run-agent';
 import { runBaselineQuestion } from './harness/run-baseline';
 import { otherMode, renderFailures, renderTable, writeResults } from './harness/report';
@@ -159,7 +159,9 @@ async function main(): Promise<void> {
         if (judge && !verdict) {
           try {
             verdict = await judge.judge(question, run);
-            cache.writeJudgment(options.mode, question.id, inputKey, verdict);
+            // A grade that could not be checked is the grader's failure: retry it next pass.
+            if (!needsRegrade(verdict))
+              cache.writeJudgment(options.mode, question.id, inputKey, verdict);
           } catch (error) {
             // One judge failure degrades one question, not the suite. Nothing is
             // cached, so a re-run retries the judgment.

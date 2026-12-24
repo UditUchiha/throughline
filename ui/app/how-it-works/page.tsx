@@ -33,10 +33,10 @@ const STEPS = [
 ];
 
 const RESULTS = [
-  ['Found the documents it needed', '99%', '100%'],
-  ['Gave a complete answer', '36 of 58', '30 of 58'],
+  ['Found the documents it needed', '100%', '100%'],
+  ['Gave a complete answer', '66 of 71', '65 of 71'],
   ['Every source number points to a real passage', '100%', '100%'],
-  ['Average time', '12 seconds', '2 seconds'],
+  ['Average time', '17 seconds', '5 seconds'],
 ];
 
 export default function HowItWorksPage() {
@@ -95,7 +95,7 @@ export default function HowItWorksPage() {
           How well it does
         </h2>
         <p className="mt-3 leading-relaxed text-graphite">
-          It was tested on 59 questions with known answers, against a simple version that does one
+          It was tested on 71 questions with known answers, against a simple version that does one
           search and writes one answer.
         </p>
         <div className="mt-5 overflow-x-auto">
@@ -127,9 +127,10 @@ export default function HowItWorksPage() {
           </table>
         </div>
         <p className="mt-4 leading-relaxed text-graphite">
-          “Complete” is strict: an answer loses the mark if it leaves out any detail in the answer
-          key, even one the question didn’t ask for. The two versions differ on only 8 questions, so
-          read this as a small lead.
+          That’s a tie. The sample company has only 172 documents, so one search already finds
+          everything, and breaking the question down adds time without adding much. The assistant
+          was also improved after seeing these questions. The next test is a much larger set of
+          documents with questions it hasn’t seen.
         </p>
       </section>
 
