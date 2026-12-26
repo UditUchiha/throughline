@@ -16,7 +16,7 @@ export class RememberNode {
   constructor(private readonly memory: LongTermMemoryService) {}
 
   async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
+    const emit = createEmitter(config);
     const { runId, sessionId, signal } = getRunContext(config);
 
     // An abstention says something about the corpus, not the person asking.
@@ -37,7 +37,7 @@ export class RememberNode {
     if (refs.length === 0) return {};
 
     emit({ type: 'memory_written', refs });
-    return { events };
+    return {};
   }
 }
 

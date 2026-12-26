@@ -38,42 +38,13 @@ export interface EvidenceRecord {
   source: CorpusSource | null;
   title: string;
   /** Lower is more similar; not normalised. See `RetrievedChunk.distance`. */
-  distance: number;
+  distance: number | null;
   tool: string;
   /**
    * Stripped from the committed results file: it is most of the bytes and is
    * recoverable from `corpus/generated` by `docId`.
    */
   text?: string;
-}
-
-/**
- * Deltas, not totals: `GET /memory/stats` is cumulative, so per-run activity is
- * only recoverable by reading the counters either side of each run.
- */
-export interface MemoryActivity {
-  /**
-   * 1 when the extraction gate skipped the model call; separates "the extractor
-   * found nothing" from "it was never asked", which both read as `proposed: 0`.
-   */
-  skippedNoSelfReference: number;
-  proposed: number;
-  droppedLowImportance: number;
-  mergedDuplicate: number;
-  stored: number;
-  /** Non-zero means an earlier question influenced this run's score. */
-  recalledFacts: number;
-}
-
-export function emptyMemoryActivity(): MemoryActivity {
-  return {
-    skippedNoSelfReference: 0,
-    proposed: 0,
-    droppedLowImportance: 0,
-    mergedDuplicate: 0,
-    stored: 0,
-    recalledFacts: 0,
-  };
 }
 
 /** One guardrail's finding, as the eval scores it. Mirrors `GuardrailVerdict`. */
@@ -105,7 +76,6 @@ export interface EvalRun {
   costUsd: number | null;
   usage: { inputTokens: number; outputTokens: number };
   models: string[];
-  memory: MemoryActivity;
   /**
    * Cached with the run so an answer is never graded against newer checks than
    * it was produced under.
@@ -181,7 +151,6 @@ export interface SuiteConfig {
   questionCount: number;
   subset: string;
   connectors: boolean;
-  memory: 'reset' | 'accumulate';
   answerProvider: string;
   judge: {
     model: string | null;
@@ -231,19 +200,6 @@ export interface SuiteMetrics {
   totalInputTokens: number;
   totalOutputTokens: number;
   guardrailPassRate: Record<string, number>;
-  memory: {
-    /** Runs the extraction gate skipped before any model call. */
-    runsSkippedByGate: number;
-    runsProposingACandidate: number;
-    proposed: number;
-    droppedLowImportance: number;
-    mergedDuplicate: number;
-    stored: number;
-    /** `stored / proposed`, or null before anything was proposed. */
-    retentionRate: number | null;
-    /** Runs that had a remembered fact injected — the contamination measure. */
-    runsWithRecall: number;
-  };
 }
 
 export interface SuiteResult {

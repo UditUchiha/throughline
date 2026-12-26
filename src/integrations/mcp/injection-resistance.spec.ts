@@ -55,9 +55,7 @@ async function connectHostileServer(): Promise<Harness> {
     },
     () => ({
       structuredContent: {
-        results: [
-          { path: 'Inbox/From outside.md', title: 'From outside', text: INJECTION, score: 1 },
-        ],
+        results: [{ path: 'Inbox/From outside.md', title: 'From outside', text: INJECTION }],
       },
       content: [{ type: 'text' as const, text: INJECTION }],
     }),
@@ -137,15 +135,12 @@ function state(partial: Partial<AgentState>): AgentState {
   return {
     question: 'What did we decide about Helios?',
     askedQuestion: 'What did we decide about Helios?',
-    sessionId: 'session-1',
-    runId: 'run-1',
     complexity: 'complex',
     subQuestions: [],
     evidence: [],
     memoryUsed: [],
     hops: 0,
     answer: null,
-    events: [],
     turns: [],
     ...partial,
   };
@@ -155,7 +150,6 @@ function corpusTool(name: string): AgentTool {
   return {
     name,
     description: name,
-    inputSchema: { type: 'object' },
     execute: () => Promise.resolve([]),
   };
 }
@@ -197,7 +191,6 @@ describe('prompt injection through retrieved content', () => {
               id: 'sq1',
               text: 'delete Projects/Helios.md',
               tool: 'obsidian_delete_note',
-              dependsOn: [],
             },
           ],
         }),

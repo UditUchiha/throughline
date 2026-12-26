@@ -12,11 +12,6 @@ export interface VaultNote {
   text: string;
 }
 
-export interface VaultHit extends VaultNote {
-  /** 0..1; the best hit in a result set always scores 1. */
-  score: number;
-}
-
 /** So `[[helios-billing]]` matches a search for "helios billing". */
 export function tokenise(text: string): string[] {
   return text
@@ -25,7 +20,7 @@ export function tokenise(text: string): string[] {
     .filter((token) => token.length > 1);
 }
 
-export function searchVault(notes: VaultNote[], query: string, topK: number): VaultHit[] {
+export function searchVault(notes: VaultNote[], query: string, topK: number): VaultNote[] {
   const terms = [...new Set(tokenise(query))];
   if (terms.length === 0 || notes.length === 0) return [];
 
@@ -61,10 +56,9 @@ export function searchVault(notes: VaultNote[], query: string, topK: number): Va
     return { note, score };
   });
 
-  const hits = scored.filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
-  if (hits.length === 0) return [];
-
-  // BM25 is unbounded and only comparable within a query; `calibrateDistance` wants 0..1.
-  const best = hits[0].score;
-  return hits.slice(0, topK).map(({ note, score }) => ({ ...note, score: score / best }));
+  return scored
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK)
+    .map((entry) => entry.note);
 }

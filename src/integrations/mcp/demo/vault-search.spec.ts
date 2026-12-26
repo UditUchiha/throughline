@@ -35,13 +35,6 @@ describe('searchVault', () => {
     expect(hits[0].path).toBe('Projects/Helios.md');
   });
 
-  it('normalises the best hit to 1, since BM25 scores compare only within a query', () => {
-    const hits = searchVault(notes, 'pricing', 3);
-
-    expect(hits[0].score).toBe(1);
-    expect(hits.every((hit) => hit.score > 0 && hit.score <= 1)).toBe(true);
-  });
-
   it('returns nothing rather than everything when no term matches', () => {
     expect(searchVault(notes, 'kubernetes bare metal', 3)).toEqual([]);
   });

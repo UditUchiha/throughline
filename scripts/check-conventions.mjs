@@ -25,11 +25,6 @@ const PROCESS_ENV_EXEMPTIONS = new Map([
       'constructed before AppConfigService exists.',
   ],
   [
-    'src/integrations/mcp/mcp-host.service.ts',
-    'passes the ambient environment to an stdio child process. It reads the whole ' +
-      'environment as a value to forward, not a setting to act on.',
-  ],
-  [
     'evals/harness/context.ts',
     'reads DATABASE_PATH to decide which database to copy the eval index from. ' +
       'It runs before NestFactory, so AppConfigService does not exist yet — that ' +

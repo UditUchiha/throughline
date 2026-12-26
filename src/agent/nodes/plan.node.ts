@@ -28,13 +28,8 @@ const RESPONSE_SCHEMA: Record<string, unknown> = {
             description: 'A standalone question about one topic, naming the details to look up.',
           },
           tool: { type: 'string', description: 'Name of the tool that should answer it.' },
-          dependsOn: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'Ids that must be answered first. Empty unless genuinely sequential.',
-          },
         },
-        required: ['id', 'text', 'tool', 'dependsOn'],
+        required: ['id', 'text', 'tool'],
         additionalProperties: false,
       },
     },
@@ -52,7 +47,6 @@ const planResponseSchema = z.object({
         id: z.string().optional(),
         text: z.string().optional(),
         tool: z.string().optional(),
-        dependsOn: z.array(z.string()).optional(),
       }),
     )
     .catch([]),
@@ -72,7 +66,7 @@ export class PlanNode {
   ) {}
 
   async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
+    const emit = createEmitter(config);
     const { signal } = getRunContext(config);
     const maxFanOut = this.config.maxFanOut;
 
@@ -94,8 +88,6 @@ Rules:
 - When the user asks for a current or latest value, or whether something changed, ask for the
   latest value and any later change to it, and use the target that covers every source. Changes are
   often announced somewhere other than the original.
-- Leave "dependsOn" empty unless a sub-question genuinely cannot be phrased without the answer
-  to another. Independent sub-questions run in parallel, so needless dependencies cost latency.
 - Do not invent target names. Use only the names listed above.
 Reply with JSON only.`;
 
@@ -112,7 +104,7 @@ Reply with JSON only.`;
     const subQuestions = this.normalise(parsed?.subQuestions ?? [], state.question, maxFanOut);
 
     emit({ type: 'plan_created', subQuestions });
-    return { subQuestions, events };
+    return { subQuestions };
   }
 
   // Memory is framed as fallible background: it may disambiguate the question but
@@ -131,8 +123,8 @@ Reply with JSON only.`;
     ].join('\n');
   }
 
-  // Repairs an over-long plan, unknown tools and dangling dependencies rather than
-  // failing the run: a worse plan still answers, a thrown error does not.
+  // Repairs an over-long plan, unknown tools and duplicate ids rather than failing the
+  // run: a worse plan still answers, a thrown error does not.
   private normalise(
     proposed: PlanResponse['subQuestions'],
     question: string,
@@ -148,10 +140,9 @@ Reply with JSON only.`;
     // One slot is reserved for `breadthQuery`, so the total still respects MAX_FAN_OUT.
     const capped = proposed.slice(0, Math.max(maxFanOut - 1, 0));
 
-    // Ids are assigned first so `dependsOn` can be checked against the final set.
     // Duplicate ids would collapse in the merge-by-id reducer and drop work.
     const ids = new Set<string>([BREADTH_QUERY_ID]);
-    const assignedIds = capped.map((sq, i) => {
+    const decomposed = capped.map((sq, i) => {
       let id = sq.id?.trim() || `sq${i + 1}`;
       if (ids.has(id)) {
         let n = capped.length;
@@ -162,27 +153,13 @@ Reply with JSON only.`;
         this.logger.warn(`Planner reused sub-question id "${sq.id}"; renamed to "${id}"`);
       }
       ids.add(id);
-      return id;
-    });
 
-    const decomposed = capped.map((sq, i) => {
-      const id = assignedIds[i];
       const tool = sq.tool && this.tools.has(sq.tool) ? sq.tool : fallbackTool;
       if (tool !== sq.tool) {
         this.logger.warn(`Planner named unknown tool "${sq.tool}"; using ${fallbackTool}`);
       }
 
-      // Self-references and dangling ids would deadlock the dependency drain.
-      const dependsOn = (sq.dependsOn ?? []).filter((dep) => dep !== id && ids.has(dep));
-
-      return {
-        id,
-        text: sq.text || question,
-        tool,
-        status: 'pending' as const,
-        hop: 0,
-        ...(dependsOn.length > 0 ? { dependsOn } : {}),
-      };
+      return { id, text: sq.text || question, tool, status: 'pending' as const, hop: 0 };
     });
 
     return [this.breadthQuery(question, fallbackTool), ...decomposed];

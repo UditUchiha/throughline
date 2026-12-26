@@ -18,11 +18,8 @@ export interface RetrievedChunk {
   articleId: number | null;
   articleTitle: string;
   text: string;
-  /**
-   * Lower is more similar; not normalised to 0–1. Connectors must calibrate into
-   * the same band, because `synthesize` ranks all evidence on this one field.
-   */
-  distance: number;
+  /** L2: lower is more similar, not a 0–1 score. `null` from a connector, which measures none. */
+  distance: number | null;
   source: CorpusSource | null;
   docId: string | null;
 }

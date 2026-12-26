@@ -37,55 +37,20 @@ export class SqliteEmbeddingRepository implements EmbeddingRepository {
     topK: number,
     sourceFilter?: CorpusSource[],
   ): Promise<EmbeddingSearchHit[]> {
-    if (!sourceFilter || sourceFilter.length === 0) {
-      // Unfiltered: fast path, direct vec0 query.
-      const rows = this.db
-        .prepare<[string, number], VecRow>(
-          `SELECT chunk_id, distance FROM vec_chunks
-           WHERE embedding MATCH ? AND k = ?
-           ORDER BY distance`,
-        )
-        .all(JSON.stringify(queryEmbedding), topK);
-      return rows.map((r) => ({ chunkId: r.chunk_id, distance: r.distance }));
-    }
-
-    // vec0 cannot filter on non-vector columns, so over-fetch and post-filter.
-    // A fixed window under-returns when the source is sparse among neighbours, so
-    // widen until topK is met or the window covers every row in vec_chunks.
-    const placeholders = sourceFilter.map(() => '?').join(',');
-    const allowedIds = new Set(
-      this.db
-        .prepare<string[], { chunk_id: number }>(
-          `SELECT id AS chunk_id FROM chunks WHERE source IN (${placeholders})`,
-        )
-        .all(...sourceFilter)
-        .map((r) => r.chunk_id),
-    );
-    if (allowedIds.size === 0) return [];
-
-    const totalVectors = this.db
-      .prepare<[], { n: number }>(`SELECT COUNT(*) AS n FROM vec_chunks`)
-      .get()!.n;
-
-    const knn = this.db.prepare<[string, number], VecRow>(
-      `SELECT chunk_id, distance FROM vec_chunks
-       WHERE embedding MATCH ? AND k = ?
-       ORDER BY distance`,
-    );
-    const queryJson = JSON.stringify(queryEmbedding);
-
-    let k = Math.min(topK * 4, totalVectors);
-    for (;;) {
-      const matches = knn
-        .all(queryJson, k)
-        .filter((r) => allowedIds.has(r.chunk_id))
-        .slice(0, topK);
-
-      if (matches.length >= topK || k >= totalVectors) {
-        return matches.map((r) => ({ chunkId: r.chunk_id, distance: r.distance }));
-      }
-      k = Math.min(k * 4, totalVectors);
-    }
+    const sources = sourceFilter ?? [];
+    // vec0 applies an `IN` on its key before ranking, so a sparse source still fills topK.
+    const filter =
+      sources.length > 0
+        ? `AND chunk_id IN (SELECT id FROM chunks WHERE source IN (${sources.map(() => '?').join(',')}))`
+        : '';
+    return this.db
+      .prepare<[string, number, ...string[]], VecRow>(
+        `SELECT chunk_id, distance FROM vec_chunks
+         WHERE embedding MATCH ? AND k = ? ${filter}
+         ORDER BY distance`,
+      )
+      .all(JSON.stringify(queryEmbedding), topK, ...sources)
+      .map((r) => ({ chunkId: r.chunk_id, distance: r.distance }));
   }
 
   async neighbours(chunkId: number, topK: number): Promise<EmbeddingSearchHit[]> {

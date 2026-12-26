@@ -33,9 +33,7 @@ separation accuracy = (relevant queries kept below cutoff + irrelevant queries f
 ```
 
 This is a small, mechanical piece of work, but it is exactly the kind of number a RAG project
-usually just asserts without measuring. The sweep logic lives on in
-`evals/metrics/threshold-sweep.ts` (generalized for the agent's eval suite) and is reusable for
-tuning any scored cutoff, not just this one.
+usually just asserts without measuring.
 
 ## Result (embedding model: `bge-m3`, 1024-dim, chunk size 700 words)
 
@@ -89,10 +87,10 @@ running silently.
 The caveats above turned out to matter. The eval harness re-ran the method against the corpus
 this project actually ships, and it does **not** reproduce the clean gap.
 
-**Method.** `pnpm eval:sweep` reads a finished 59-question run out of
+**Method.** A script read a finished 59-question run out of
 `evals/results-latest.json`. Every retrieval in it is already labelled by the answer key — a
 chunk is *relevant* when its `docId` is one of the `expressedIn` documents of a fact the
-question requires — so no new labelling, no embedding calls, and no judge. It then sweeps every
+question requires — so no new labelling, no embedding calls, and no judge. It then swept every
 midpoint between adjacent observed distances.
 
 **Sample.** 471 retrievals across the questions that have expected documents: **74 relevant,
@@ -119,10 +117,10 @@ decomposition. Over **528 retrievals (80 relevant, 448 not)** the best F1 is **0
 0.4744**, precision 0.536 / recall 0.563, and again there is **no separation band**. The numbers
 moved; the structure did not.
 
-**Conclusion: `RETRIEVAL_DISTANCE_THRESHOLD` stays unenforced**, and the reason is now a
-measurement rather than a portability argument. `evals/metrics/threshold-sweep.ts` reports the
-separation band *before* the best F1 and prints this conclusion rather than the number, so a
-later reader cannot mistake "the best cutoff available" for "a derived cutoff".
+**Conclusion: no distance cutoff is enforced**, and the reason is now a measurement rather than a
+portability argument. The unused `RETRIEVAL_DISTANCE_THRESHOLD` setting and the sweep script were
+removed afterwards; both are in the git history if a new corpus makes the question worth asking
+again.
 
 **Why the two studies disagree** is worth stating rather than glossing. The original was 30
 hand-labelled queries over a single-domain support knowledge base, where relevant and
@@ -134,6 +132,6 @@ the embedding distance between "the right Helios document" and "a different Heli
 is small. A corpus built to defeat naive similarity retrieval will not hand you a clean
 similarity cutoff.
 
-The same sweep function is what `docs/memory-dedup-threshold.md` used, and there it *did* find
-a clean band. Same method, same code, opposite answer — which is the argument for measuring
+`docs/memory-dedup-threshold.md` used the same method, and there it *did* find a clean band. Same
+method, opposite answer — which is the argument for measuring
 each cutoff separately rather than carrying one over.

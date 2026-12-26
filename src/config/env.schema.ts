@@ -3,7 +3,9 @@ import { z } from 'zod';
 // Exported for the eval harness, which needs it before Nest exists.
 export const DEFAULT_DATABASE_PATH = './database/app.db';
 
-const llmProviderEnum = z.enum(['gemini', 'groq', 'openrouter', 'ollama']).default('gemini');
+const llmProviderEnum = z
+  .enum(['gemini', 'groq', 'openrouter', 'ollama', 'openai'])
+  .default('gemini');
 // `precomputed` is build-time only: it replays committed vectors, so a server started
 // with it fails on the first query embedding. See PrecomputedEmbeddingProvider.
 const embeddingProviderEnum = z.enum(['gemini', 'ollama', 'precomputed']).default('gemini');
@@ -64,6 +66,9 @@ export const envSchema = z
     GEMINI_API_KEY: z.string().optional(),
     GROQ_API_KEY: z.string().optional(),
     OPENROUTER_API_KEY: z.string().optional(),
+    OPENAI_API_KEY: z.string().optional(),
+    // Any server that speaks the OpenAI chat API can stand in for api.openai.com.
+    OPENAI_BASE_URL: z.url().default('https://api.openai.com/v1'),
     LLM_MODEL_FAST: z.string().optional(),
     LLM_MODEL_DEFAULT: z.string().optional(),
     LLM_MODEL_DEEP: z.string().optional(),
@@ -101,7 +106,6 @@ export const envSchema = z
 
     // --- Ollama (used when LLM_PROVIDER=ollama or EMBEDDING_PROVIDER=ollama) ---
     OLLAMA_URL: z.url().default('http://localhost:11434'),
-    CHAT_MODEL: z.string().min(1).default('qwen3.5:9b'),
 
     // --- Paths ---
     DATABASE_PATH: z.string().min(1).default(DEFAULT_DATABASE_PATH),
@@ -123,10 +127,6 @@ export const envSchema = z
     // Measured in words, not characters.
     CHUNK_SIZE: z.coerce.number().int().positive().default(700),
     CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(150),
-
-    // Not enforced: nothing reads it. The value was measured for bge-m3@1024 and distance
-    // thresholds do not transfer between embedding models; see docs/retrieval-threshold-study.md.
-    RETRIEVAL_DISTANCE_THRESHOLD: z.coerce.number().nonnegative().default(0.9),
 
     // --- Agent ---
     MAX_HOPS: z.coerce.number().int().nonnegative().default(2),

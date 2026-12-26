@@ -15,7 +15,7 @@ import { CHECKPOINT_REPOSITORY } from '../repositories/ports/tokens';
 import type { CheckpointRepository } from '../repositories/ports/checkpoint.repository';
 import type { AgentAnswer } from './agent.types';
 import { AGENT_RUN_CONTEXT, beginNodeSpan, type AgentRunContext } from './agent-run-context';
-import { TraceCollector } from '../observability/trace-collector.service';
+import { TraceCollector, type TraceInput } from '../observability/trace-collector.service';
 import type { AgentEvent, AgentEventSink, EmittedAgentEvent } from './events';
 import { ExecuteNode } from './nodes/execute.node';
 import { PlanNode } from './nodes/plan.node';
@@ -184,6 +184,27 @@ export class AgentGraphService {
     const emit = (event: AgentEvent) =>
       sink({ ...event, seq: context.counter.seq++, ts: new Date().toISOString() });
 
+    const usageSoFar = () => ({
+      inputTokens: context.usage.inputTokens,
+      outputTokens: context.usage.outputTokens,
+    });
+    const recordTrace = (
+      outcome: Pick<TraceInput, 'status' | 'answer' | 'citations' | 'latencyMs' | 'error'>,
+    ) =>
+      this.traces.record({
+        runId,
+        sessionId,
+        question: options.question,
+        startedAt,
+        events,
+        usage: usageSoFar(),
+        costUsd: context.usage.costUsd,
+        models: context.models,
+        spans: context.spans,
+        rootSpanId,
+        ...outcome,
+      });
+
     // The client needs the minted `sessionId` to ask a follow-up.
     emit({ type: 'run_started', runId, question: options.question, sessionId });
 
@@ -192,8 +213,6 @@ export class AgentGraphService {
         {
           question: options.question,
           askedQuestion: options.question,
-          sessionId,
-          runId,
           // The thread still holds the previous turn's channels; all but `turns` are cleared.
           ...NEW_TURN_RESET,
         },
@@ -206,18 +225,16 @@ export class AgentGraphService {
         },
       );
 
-      const answer = state.answer ?? {
-        text: 'I could not find this in the available sources.',
-        citations: [],
-        abstained: true,
-      };
+      const { answer } = state;
+      if (!answer) throw new Error('The graph finished without an answer.');
+      const usage = usageSoFar();
       const latencyMs = Date.now() - started;
 
       emit({
         type: 'run_finished',
         answer,
         citations: answer.citations,
-        usage: { inputTokens: context.usage.inputTokens, outputTokens: context.usage.outputTokens },
+        usage,
         costUsd: context.usage.costUsd,
         latencyMs,
         models: context.models,
@@ -236,25 +253,12 @@ export class AgentGraphService {
         evidence: state.evidence,
       });
 
-      await this.traces.record({
-        runId,
-        sessionId,
-        question: options.question,
-        startedAt,
+      await recordTrace({
         status: 'finished',
         answer,
         citations: answer.citations,
-        events,
-        usage: {
-          inputTokens: context.usage.inputTokens,
-          outputTokens: context.usage.outputTokens,
-        },
-        costUsd: context.usage.costUsd,
         latencyMs,
-        models: context.models,
         error: null,
-        spans: context.spans,
-        rootSpanId,
       });
 
       return {
@@ -264,10 +268,7 @@ export class AgentGraphService {
         answer,
         state,
         events,
-        usage: {
-          inputTokens: context.usage.inputTokens,
-          outputTokens: context.usage.outputTokens,
-        },
+        usage,
         costUsd: context.usage.costUsd,
         latencyMs,
         guardrails,
@@ -277,25 +278,12 @@ export class AgentGraphService {
       this.logger.error(`Run ${runId} failed: ${message}`);
       emit({ type: 'run_failed', error: message });
 
-      await this.traces.record({
-        runId,
-        sessionId,
-        question: options.question,
-        startedAt,
+      await recordTrace({
         status: 'failed',
         answer: null,
         citations: [],
-        events,
-        usage: {
-          inputTokens: context.usage.inputTokens,
-          outputTokens: context.usage.outputTokens,
-        },
-        costUsd: context.usage.costUsd,
         latencyMs: Date.now() - started,
-        models: context.models,
         error: message,
-        spans: context.spans,
-        rootSpanId,
       });
 
       throw error;

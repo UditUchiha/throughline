@@ -10,7 +10,7 @@ import { LangSmithTracing } from '../../observability/langsmith-tracing.service'
 
 // The question as asked gets a deeper search: its wording sits near every document it needs,
 // but the second or third of them often ranks below the default cut.
-const ASKED_QUESTION_TOP_K = 12;
+export const ASKED_QUESTION_TOP_K = 12;
 
 interface SubQuestionOutcome {
   subQuestion: SubQuestion;
@@ -18,8 +18,7 @@ interface SubQuestionOutcome {
 }
 
 /**
- * Runs every pending sub-question, independent ones concurrently. Touching only
- * `pending` entries is what lets a second hop pick up just the follow-ups.
+ * Runs every pending sub-question at once. Touching only `pending` entries is what lets a second hop pick up just the follow-ups.
  */
 @Injectable()
 export class ExecuteNode {
@@ -31,59 +30,34 @@ export class ExecuteNode {
   ) {}
 
   async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
+    const emit = createEmitter(config);
     const { signal } = getRunContext(config);
 
-    const remaining = state.subQuestions.filter((sq) => sq.status === 'pending');
-    // A failed dependency counts as settled so one dead branch strands nothing.
-    const settled = new Set(
-      state.subQuestions
-        .filter((sq) => sq.status === 'done' || sq.status === 'failed')
-        .map((sq) => sq.id),
-    );
+    const pending = state.subQuestions.filter((sq) => sq.status === 'pending');
 
-    const subQuestions: SubQuestion[] = [];
-    const evidence: Evidence[] = [];
-
-    while (remaining.length > 0) {
-      if (signal.aborted) {
-        this.logger.warn(`Agent budget exhausted with ${remaining.length} sub-question(s) pending`);
-        for (const sq of remaining) {
-          subQuestions.push({ ...sq, status: 'failed', error: 'Agent time budget exhausted' });
-        }
-        break;
-      }
-
-      const ready = remaining.filter((sq) => (sq.dependsOn ?? []).every((id) => settled.has(id)));
-
-      // Nothing ready means a dependency cycle; drain it rather than spin forever.
-      const batch = ready.length > 0 ? ready : remaining.slice();
-      if (ready.length === 0) {
-        this.logger.warn('Unsatisfiable sub-question dependencies; running remaining in parallel');
-      }
-
-      const outcomes = await Promise.all(
-        batch.map((sq) => this.runOne(sq, state.question, emit, signal)),
-      );
-
-      for (const outcome of outcomes) {
-        subQuestions.push(outcome.subQuestion);
-        evidence.push(...outcome.evidence);
-        settled.add(outcome.subQuestion.id);
-        remaining.splice(
-          remaining.findIndex((sq) => sq.id === outcome.subQuestion.id),
-          1,
-        );
-      }
+    if (signal.aborted) {
+      this.logger.warn(`Agent budget exhausted with ${pending.length} sub-question(s) pending`);
+      const error = 'Agent time budget exhausted';
+      return {
+        subQuestions: pending.map((sq) => ({ ...sq, status: 'failed', error })),
+        evidence: [],
+      };
     }
 
-    return { subQuestions, evidence, events };
+    const outcomes = await Promise.all(
+      pending.map((sq) => this.runOne(sq, state.question, emit, signal)),
+    );
+
+    return {
+      subQuestions: outcomes.map((outcome) => outcome.subQuestion),
+      evidence: outcomes.flatMap((outcome) => outcome.evidence),
+    };
   }
 
   private async runOne(
     subQuestion: SubQuestion,
     question: string,
-    emit: ReturnType<typeof createEmitter>['emit'],
+    emit: ReturnType<typeof createEmitter>,
     signal: AbortSignal,
   ): Promise<SubQuestionOutcome> {
     const tool = this.tools.get(subQuestion.tool);

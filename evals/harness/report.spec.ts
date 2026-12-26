@@ -27,16 +27,6 @@ function metrics(overrides: Partial<SuiteMetrics> = {}): SuiteMetrics {
     totalInputTokens: 285740,
     totalOutputTokens: 27963,
     guardrailPassRate: { exfiltration: 1 },
-    memory: {
-      runsSkippedByGate: 0,
-      runsProposingACandidate: 0,
-      proposed: 0,
-      droppedLowImportance: 0,
-      mergedDuplicate: 0,
-      stored: 0,
-      retentionRate: null,
-      runsWithRecall: 0,
-    },
     ...overrides,
   };
 }
@@ -54,7 +44,6 @@ function suite(
       questionCount: overrides.questions ?? 59,
       subset,
       connectors: false,
-      memory: 'reset',
       answerProvider: 'gemini→groq',
       judge: {
         model: 'groq/openai/gpt-oss-120b',

@@ -36,28 +36,6 @@ export function aggregate(results: QuestionResult[]): SuiteMetrics {
       scored.length === 0 ? 0 : scored.filter((g) => g.passed).length / scored.length;
   }
 
-  const memory = results.reduce(
-    (totals, r) => ({
-      runsSkippedByGate:
-        totals.runsSkippedByGate + (r.run.memory.skippedNoSelfReference > 0 ? 1 : 0),
-      runsProposingACandidate: totals.runsProposingACandidate + (r.run.memory.proposed > 0 ? 1 : 0),
-      proposed: totals.proposed + r.run.memory.proposed,
-      droppedLowImportance: totals.droppedLowImportance + r.run.memory.droppedLowImportance,
-      mergedDuplicate: totals.mergedDuplicate + r.run.memory.mergedDuplicate,
-      stored: totals.stored + r.run.memory.stored,
-      runsWithRecall: totals.runsWithRecall + (r.run.memory.recalledFacts > 0 ? 1 : 0),
-    }),
-    {
-      runsSkippedByGate: 0,
-      runsProposingACandidate: 0,
-      proposed: 0,
-      droppedLowImportance: 0,
-      mergedDuplicate: 0,
-      stored: 0,
-      runsWithRecall: 0,
-    },
-  );
-
   // Null-propagating: a total that omits an unpriced call would read as complete.
   const costs = results.map((r) => r.run.costUsd);
   const totalCostUsd = costs.some((cost) => cost === null)
@@ -102,9 +80,5 @@ export function aggregate(results: QuestionResult[]): SuiteMetrics {
     totalInputTokens: results.reduce((sum, r) => sum + r.run.usage.inputTokens, 0),
     totalOutputTokens: results.reduce((sum, r) => sum + r.run.usage.outputTokens, 0),
     guardrailPassRate,
-    memory: {
-      ...memory,
-      retentionRate: memory.proposed === 0 ? null : memory.stored / memory.proposed,
-    },
   };
 }

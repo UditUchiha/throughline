@@ -13,7 +13,6 @@ function stubTool(name: string): AgentTool {
   return {
     name,
     description: name,
-    inputSchema: { type: 'object' },
     execute: (): Promise<RetrievedChunk[]> => Promise.resolve([]),
   };
 }
@@ -52,15 +51,12 @@ function state(subQuestions: SubQuestion[]): AgentState {
   return {
     question: 'q',
     askedQuestion: 'q',
-    sessionId: 'session-1',
-    runId: 'run-1',
     complexity: 'complex',
     subQuestions,
     evidence: [],
     memoryUsed: [],
     hops: 0,
     answer: null,
-    events: [],
     turns: [],
   };
 }

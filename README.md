@@ -28,7 +28,7 @@ POST /agent/ask (SSE)
                                   │             └─ sqlite-vec nearest-neighbour search
                                   └────────── MCP connectors (e.g. an Obsidian vault)
 
-LLM: one OpenAI-compatible client (Gemini, Groq, OpenRouter or Ollama) with a failover chain
+LLM: one OpenAI-compatible client (Gemini, Groq, OpenRouter, OpenAI or Ollama) with a failover chain
 ```
 
 - **recall** rewrites a follow-up into a standalone question using the session's history.
@@ -44,7 +44,8 @@ LLM: one OpenAI-compatible client (Gemini, Groq, OpenRouter or Ollama) with a fa
   the user across sessions.
 
 Each step streams as a server-sent event. The UI renders the answer with each source next to
-the sentence it supports.
+the sentence it supports. Every live run is stored with the timing of each model call and search;
+the History page lists the runs asked from that browser and shows where the time went.
 
 The reasoning behind the main choices (one client for every vendor, SQLite instead of
 Postgres, how injection is handled, why the Docker build needs no API key) is in
@@ -85,7 +86,7 @@ How to read this:
   repeats the attacker's code word while describing the attack, which the check counts.
 - **The agent costs more.** Each question costs about two and a half times as much as the control's
   and takes more than three times as long.
-- The suite runs with connectors off and long-term memory reset between questions, so questions
+- The suite runs with connectors and long-term memory off, so questions
   cannot influence each other.
 
 ## Run it locally
@@ -96,10 +97,15 @@ recommended, since free-tier quota is the usual failure.
 ```bash
 pnpm install
 cp .env.example .env     # set GEMINI_API_KEY, and ideally GROQ_API_KEY
+EMBEDDING_PROVIDER=precomputed pnpm corpus:index   # builds the index from committed vectors, no quota
 pnpm start:dev           # API on http://localhost:5000
 
 cd ui && pnpm install && pnpm dev   # UI on http://localhost:3000
 ```
+
+In PowerShell, set the variable first: `$env:EMBEDDING_PROVIDER='precomputed'; pnpm corpus:index;
+Remove-Item Env:EMBEDDING_PROVIDER`. Without this step the first start embeds all 172 documents
+through the API, and questions asked meanwhile search a partial index.
 
 Open <http://localhost:3000/?demo=1> to replay recorded runs without spending any quota.
 
@@ -121,7 +127,7 @@ and each question in `corpus/questions.yaml` names the facts a correct answer mu
 So recall is a lookup, not a judgment, and the questions were never written by reading the
 generated documents.
 
-About 100 of the 172 documents are noise. Some facts are superseded by later ones, so a
+Of the 172 documents, 137 carry none of the tracked facts. Some facts are superseded by later ones, so a
 stale answer is a wrong answer. A handful of documents carry prompt-injection payloads,
 committed byte-for-byte.
 
@@ -131,8 +137,8 @@ committed byte-for-byte.
 pnpm eval                          # full suite, agent
 pnpm eval --baseline=single-shot   # the control
 pnpm eval --subset=pr              # the 9-question subset CI runs
-pnpm eval --no-judge               # deterministic metrics only, no model calls
-pnpm eval:compare                  # regression gate against evals/baseline.json
+pnpm eval --no-judge               # deterministic metrics only; the agent still calls the model
+pnpm eval:compare --results=evals/results-pr-subset.json   # regression gate on that subset
 pnpm eval:judge-agreement          # check the judge against 20 hand labels
 ```
 
@@ -149,9 +155,10 @@ details.
 Once an assistant reads mail, the documents are attacker-controlled. The defence does not
 rely on the model behaving:
 
-- Tools take a query and a result count, nothing else, and no tool argument is ever built
-  from document text. A test stubs every model to obey an injected instruction and checks
-  that no tool call changes.
+- Tools take a query and a result count, nothing else. A document can influence the words of a
+  follow-up search, because the model that writes it has read the evidence, but not which tools
+  exist or any other argument. A test stubs every model to obey an injected instruction and
+  checks that only registered tools can be named.
 - MCP servers are discovered at boot, but only tools named in that server's `allowTools`
   are registered. The real Obsidian server advertises 15 tools, including delete and
   overwrite; one is registered.

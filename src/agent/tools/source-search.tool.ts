@@ -4,25 +4,11 @@ import { RetrievalService } from '../../rag/retrieval.service';
 import type { RetrievedChunk } from '../../rag/retrieved-chunk.type';
 import type { AgentTool, AgentToolInput } from './agent-tool';
 
-const INPUT_SCHEMA: Record<string, unknown> = {
-  type: 'object',
-  properties: {
-    query: {
-      type: 'string',
-      description: 'Natural-language search query, phrased as the information being sought.',
-    },
-  },
-  required: ['query'],
-  additionalProperties: false,
-};
-
 /**
  * One retrieval call with a different `sourceFilter` per subclass; what differs
  * is the name and description the planner reads when choosing where to look.
  */
 abstract class SourceSearchTool implements AgentTool {
-  readonly inputSchema = INPUT_SCHEMA;
-
   protected constructor(
     readonly name: string,
     readonly description: string,

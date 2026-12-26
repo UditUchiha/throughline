@@ -80,7 +80,6 @@ function tool(name: string, chunkIds: number[]): AgentTool {
   return {
     name,
     description: name,
-    inputSchema: { type: 'object' },
     execute: (): Promise<RetrievedChunk[]> =>
       Promise.resolve(
         chunkIds.map((chunkId) => ({
@@ -204,8 +203,8 @@ describe('AgentGraphService', () => {
       triage: { complexity: 'complex', reasoning: 'needs two sources' },
       plan: {
         subQuestions: [
-          { id: 'sq1', text: 'What slipped?', tool: 'mail_search', dependsOn: [] },
-          { id: 'sq2', text: 'Who flagged it?', tool: 'chat_search', dependsOn: [] },
+          { id: 'sq1', text: 'What slipped?', tool: 'mail_search' },
+          { id: 'sq2', text: 'Who flagged it?', tool: 'chat_search' },
         ],
       },
       reflect: [NO_GAP],
@@ -229,7 +228,7 @@ describe('AgentGraphService', () => {
     const graph = buildGraph({
       triage: { complexity: 'complex', reasoning: 'needs two sources' },
       plan: {
-        subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search', dependsOn: [] }],
+        subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search' }],
       },
       reflect: [
         {
@@ -263,7 +262,7 @@ describe('AgentGraphService', () => {
       {
         triage: { complexity: 'complex', reasoning: 'complex' },
         plan: {
-          subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search', dependsOn: [] }],
+          subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search' }],
         },
         reflect: [insistentGap],
         synthesis: { answer: 'Partial answer [1].', abstained: false },
@@ -283,8 +282,8 @@ describe('AgentGraphService', () => {
       triage: { complexity: 'complex', reasoning: 'complex' },
       plan: {
         subQuestions: [
-          { id: 'sq1', text: 'a', tool: 'mail_search', dependsOn: [] },
-          { id: 'sq2', text: 'b', tool: 'chat_search', dependsOn: [] },
+          { id: 'sq1', text: 'a', tool: 'mail_search' },
+          { id: 'sq2', text: 'b', tool: 'chat_search' },
         ],
       },
       reflect: [NO_GAP],
@@ -440,17 +439,13 @@ describe('AgentGraphService', () => {
         {
           triage: { complexity: 'complex', reasoning: 'two parts' },
           plan: {
-            subQuestions: [
-              { id: 'sq1', text: 'What slipped?', tool: 'mail_search', dependsOn: [] },
-            ],
+            subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search' }],
           },
           reflect: [
             {
               gapFound: true,
               reasoning: 'who approved it is missing',
-              followUps: [
-                { id: 'sq2', text: 'Who approved it?', tool: 'chat_search', dependsOn: [] },
-              ],
+              followUps: [{ id: 'sq2', text: 'Who approved it?', tool: 'chat_search' }],
             },
             NO_GAP,
           ],
@@ -527,17 +522,18 @@ describe('AgentGraphService', () => {
     };
 
     it('retrieves nothing when the caller signal is already aborted', async () => {
-      // A signal that fired before `run()` must still cancel it. The graph drains rather
-      // than throwing, so the assertion is that no retrieval was spent.
-      const graph = buildGraph(script);
+      // A signal that fired before `run()` must still cancel it, and a run that searched
+      // nothing must not report that the sources hold no answer.
+      const types: AgentEventType[] = [];
+      const run = buildGraph(script).run({
+        question: 'q',
+        signal: AbortSignal.abort(),
+        sink: (event) => types.push(event.type),
+      });
 
-      const result = await graph.run({ question: 'q', signal: AbortSignal.abort() });
-
-      expect(result.events.map((event) => event.type)).not.toContain<AgentEventType>(
-        'tool_started',
-      );
-      expect(result.state.subQuestions.every((sq) => sq.status === 'failed')).toBe(true);
-      expect(result.answer.abstained).toBe(true);
+      await expect(run).rejects.toThrow('Every search failed');
+      expect(types).not.toContain('tool_started');
+      expect(types.at(-1)).toBe('run_failed');
     });
 
     it('runs to completion when the caller signal never fires', async () => {
@@ -608,9 +604,8 @@ describe('AgentGraphService', () => {
       const second = await graph.run({ question: 'Who approved it?', sessionId });
 
       // The checkpointer resumes the same thread and every reducer merges or appends, so
-      // without NEW_TURN_RESET turn two inherits turn one's hop budget and event log.
+      // without NEW_TURN_RESET turn two inherits turn one's hop budget.
       expect(second.state.hops).toBe(first.state.hops);
-      expect(second.state.events.filter((event) => event.type === 'triage_done')).toHaveLength(1);
 
       // Evidence leaks the same way, but identical stub ids hide it behind the dedupe
       // reducer; `hops` is where it shows.
@@ -657,7 +652,7 @@ describe('AgentGraphService', () => {
     const script: Script = {
       triage: { complexity: 'complex', reasoning: 'needs two sources' },
       plan: {
-        subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search', dependsOn: [] }],
+        subQuestions: [{ id: 'sq1', text: 'What slipped?', tool: 'mail_search' }],
       },
       reflect: [NO_GAP],
       synthesis: { answer: 'Helios slipped [1].', abstained: false },
@@ -687,7 +682,7 @@ describe('AgentGraphService', () => {
       const prompts: string[] = [];
       const llm: LlmService = {
         chat: (messages, options) => {
-          prompts.push(`${options?.system ?? ''} ${messages.map((m) => m.content).join()}`);
+          prompts.push(`${options?.system ?? ''}\0${messages.map((m) => m.content).join()}`);
           return scriptedLlm(script).chat(messages, options);
         },
       };

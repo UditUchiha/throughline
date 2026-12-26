@@ -132,8 +132,8 @@ export class McpHostService implements OnModuleDestroy {
       const transport = new StdioClientTransport({
         command: server.command,
         args: server.args,
-        // Merged, not replaced: a server launched through `npx` needs PATH and HOME.
-        env: { ...cleanEnvironment(process.env), ...server.env },
+        // The SDK adds PATH, HOME and the like. This process's own keys must not reach a server.
+        env: server.env,
       });
 
       const client = new Client(CLIENT_INFO, { capabilities: {} });
@@ -180,14 +180,6 @@ export class McpHostService implements OnModuleDestroy {
 }
 
 /** Drops undefined entries so an unset variable is not passed as the string "undefined". */
-function cleanEnvironment(environment: NodeJS.ProcessEnv): Record<string, string> {
-  const cleaned: Record<string, string> = {};
-  for (const [key, value] of Object.entries(environment)) {
-    if (value !== undefined) cleaned[key] = value;
-  }
-  return cleaned;
-}
-
 async function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const expiry = new Promise<never>((_resolve, reject) => {

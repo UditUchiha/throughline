@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Response } from 'express';
 import { AgentController } from './agent.controller';
 import type { AgentGraphService } from './agent-graph.service';
@@ -19,7 +19,7 @@ import { QuotaFallbackService } from './quota-fallback.service';
 import type { RunFixture } from './replay/run-fixture';
 
 // Shared by both suites so the wiring cannot drift when the constructor changes.
-function build(options: { failWith?: Error; fixture?: boolean } = {}) {
+function build(options: { failWith?: Error; fixture?: boolean; stored?: unknown } = {}) {
   const runs: string[] = [];
   const graph = {
     run: (args: { question: string }) => {
@@ -54,7 +54,7 @@ function build(options: { failWith?: Error; fixture?: boolean } = {}) {
 
   const controller = new AgentController(
     graph,
-    {} as TraceRepository,
+    { get: () => Promise.resolve(options.stored ?? null) } as unknown as TraceRepository,
     replay,
     {} as ExampleQuestionsService,
     guardrails,
@@ -116,6 +116,37 @@ describe('AgentController — the input guardrail', () => {
 
 // An exhausted free tier serves a recording with a banner. Only a quota wall arms
 // it, and never in the middle of a run that is already streaming.
+describe('AgentController — a stored run', () => {
+  it('hands out the answer without the session id or what memory held', async () => {
+    const { controller } = build({
+      stored: {
+        run: {
+          runId: 'run-1',
+          sessionId: 'secret-session',
+          question: 'Who approved it?',
+          events: [
+            { type: 'run_started', runId: 'run-1', sessionId: 'secret-session' },
+            { type: 'memory_read', refs: [{ id: 't1', text: 'an earlier question' }] },
+            { type: 'run_finished', answer: { text: 'Priya approved it [1].' } },
+            { type: 'memory_written', refs: [{ id: 't2', text: 'an earlier question' }] },
+          ],
+        },
+        spans: [],
+      },
+    });
+
+    const served = JSON.stringify(await controller.getRun('run-1'));
+
+    expect(served).toContain('Priya approved it');
+    expect(served).not.toContain('secret-session');
+    expect(served).not.toContain('an earlier question');
+  });
+
+  it('answers 404 for a run it does not hold', async () => {
+    await expect(build().controller.getRun('gone')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
 describe('AgentController — the quota fallback', () => {
   const QUESTION = 'Who approved the revised Helios date?';
 

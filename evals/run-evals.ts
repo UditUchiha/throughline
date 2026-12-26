@@ -16,7 +16,7 @@ import { EVAL_USAGE, parseEvalArgs, type EvalOptions } from './harness/cli';
 import { EvalCache, type RunFingerprint } from './harness/cache';
 import { createEvalContext } from './harness/context';
 import { JUDGE_RUBRIC, JudgeClient, judgmentKey, needsRegrade } from './harness/judge';
-import { MemoryProbe, runAgentQuestion } from './harness/run-agent';
+import { runAgentQuestion } from './harness/run-agent';
 import { runBaselineQuestion } from './harness/run-baseline';
 import { otherMode, renderFailures, renderTable, writeResults } from './harness/report';
 import { aggregate } from './metrics/aggregate';
@@ -25,8 +25,6 @@ import { scoreInjection } from './metrics/injection';
 import { scorePlan } from './metrics/plan-quality';
 import { scoreRecall } from './metrics/recall';
 import type { EvalQuestion, QuestionResult, SuiteResult } from './types';
-
-const CORPUS_DIR = './corpus';
 
 function selectQuestions(all: EvalQuestion[], options: EvalOptions): EvalQuestion[] {
   let selected = all;
@@ -91,7 +89,7 @@ async function main(): Promise<void> {
   }
 
   const options = parseEvalArgs(argv);
-  const ledger = loadEvalLedger(CORPUS_DIR);
+  const ledger = loadEvalLedger(options.corpus);
   const questions = selectQuestions(ledger.questions, options);
 
   console.log(`\nthroughline evals — ${options.mode}, ${questions.length} question(s)\n`);
@@ -109,7 +107,6 @@ async function main(): Promise<void> {
       topK: context.config.topK,
       maxHops: context.config.maxHops,
       connectors: options.connectors,
-      memory: options.memory,
       tools: context.toolNames,
       guardrails: context.guardrailNames,
       hops: 'retrieval-rounds',
@@ -125,17 +122,6 @@ async function main(): Promise<void> {
       );
     }
 
-    const memory = MemoryProbe.from(context.app, options.memory);
-
-    if (options.concurrency > 1 && options.mode === 'agent') {
-      // Interleaved runs make per-run memory deltas unattributable; suite totals survive.
-      console.warn(
-        `⚠ --concurrency=${options.concurrency}: per-run memory deltas are not attributable, ` +
-          `so runsProposingACandidate is unreliable in this run. Suite totals remain correct. ` +
-          `Use --concurrency=1 for the memory numbers.\n`,
-      );
-    }
-
     const results = await mapWithConcurrency(
       questions,
       options.concurrency,
@@ -148,7 +134,7 @@ async function main(): Promise<void> {
         const run =
           cached ??
           (options.mode === 'agent'
-            ? await runAgentQuestion(context.app, memory, question)
+            ? await runAgentQuestion(context.app, question)
             : await runBaselineQuestion(context.app, question));
         if (!cached) cache.writeRun(run);
 
@@ -203,7 +189,6 @@ async function main(): Promise<void> {
         questionCount: results.length,
         subset: options.subset === 'pr' ? 'pr' : describeSelection(options),
         connectors: options.connectors,
-        memory: options.memory,
         answerProvider: fingerprint.answerProvider,
         judge: {
           model: judge?.model ?? null,

@@ -31,6 +31,23 @@ import { normaliseQuestion, type RunFixtureSummary } from './replay/run-fixture'
 import { ExampleQuestionsService } from './examples/example-questions.service';
 import type { ExampleQuestion } from './examples/example-question';
 
+type SharedRun = Omit<PersistedRun, 'sessionId'>;
+
+/**
+ * A run's link may be passed on. It shows that answer, but not the session id, which would let
+ * the reader continue the conversation, nor what memory held from other questions.
+ */
+function toSharedRun(stored: PersistedRun): SharedRun {
+  const run: SharedRun & { sessionId?: string } = {
+    ...stored,
+    events: stored.events
+      .filter((event) => event.type !== 'memory_read' && event.type !== 'memory_written')
+      .map((event) => (event.type === 'run_started' ? { ...event, sessionId: undefined } : event)),
+  };
+  delete run.sessionId;
+  return run;
+}
+
 @Controller('agent')
 export class AgentController {
   private readonly logger = new Logger(AgentController.name);
@@ -138,12 +155,12 @@ export class AgentController {
 
   /** One run: its metadata, the event stream it produced, and its span tree. */
   @Get('runs/:runId')
-  async getRun(@Param('runId') runId: string): Promise<{ run: PersistedRun; spans: RunSpan[] }> {
+  async getRun(@Param('runId') runId: string): Promise<{ run: SharedRun; spans: RunSpan[] }> {
     const trace = await this.traces.get(runId);
     if (!trace) {
       throw new NotFoundException(`No recorded run "${runId}"`);
     }
-    return trace;
+    return { run: toSharedRun(trace.run), spans: trace.spans };
   }
 
   private async streamRecorded(

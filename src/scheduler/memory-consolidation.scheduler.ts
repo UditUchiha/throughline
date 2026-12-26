@@ -40,7 +40,9 @@ export class MemoryConsolidationScheduler implements OnModuleInit {
       await this.memory.consolidate();
     } catch (error) {
       // Non-fatal: the store is just larger than it should be until the next tick.
-      this.logger.error('Memory consolidation failed', error);
+      this.logger.error(
+        `Memory consolidation failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 }

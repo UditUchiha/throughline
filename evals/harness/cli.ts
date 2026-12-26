@@ -6,6 +6,8 @@ import type { EvalMode } from '../types';
  */
 export interface EvalOptions {
   mode: EvalMode;
+  /** Holds `questions.yaml` and `ledger/`. Its documents are `KNOWLEDGE_PATH`, as in the app. */
+  corpus: string;
   /** Question ids to run. Empty means "everything the other filters allow". */
   only: string[];
   category: string | null;
@@ -13,8 +15,6 @@ export interface EvalOptions {
   limit: number | null;
   fresh: boolean;
   judge: boolean;
-  /** `reset` clears long-term memory between questions so scores are order-independent. */
-  memory: 'reset' | 'accumulate';
   /** Off by default: the demo vault is not in the answer key. */
   connectors: boolean;
   trace: boolean;
@@ -28,13 +28,13 @@ const FULL_RESULTS = './evals/results-latest.json';
 
 const DEFAULTS: EvalOptions = {
   mode: 'agent',
+  corpus: './corpus',
   only: [],
   category: null,
   subset: 'full',
   limit: null,
   fresh: false,
   judge: true,
-  memory: 'reset',
   connectors: false,
   trace: false,
   concurrency: 1,
@@ -49,13 +49,15 @@ const DEFAULTS: EvalOptions = {
 function defaultOutFor(options: EvalOptions): string {
   if (options.subset === 'pr') return './evals/results-pr-subset.json';
   const narrowed = options.category !== null || options.only.length > 0 || options.limit !== null;
-  return narrowed ? './evals/results-partial.json' : FULL_RESULTS;
+  if (narrowed) return './evals/results-partial.json';
+  return options.corpus === DEFAULTS.corpus ? FULL_RESULTS : `${options.corpus}/results.json`;
 }
 
 export const EVAL_USAGE = `
 pnpm eval [flags]
 
   --baseline=single-shot   Run the non-agentic control instead of the agent
+  --corpus=<dir>           Another answer key, e.g. evals/bench/dev; set KNOWLEDGE_PATH to its documents
   --only=<id>[,<id>]       Run just these question ids
   --category=<name>        Run one category (single-hop, multi-hop, temporal,
                            distractor, chained, unanswerable, adversarial)
@@ -63,7 +65,6 @@ pnpm eval [flags]
   --limit=<n>              Stop after n questions
   --fresh                  Ignore cached per-question results
   --no-judge               Deterministic metrics only; makes no model calls
-  --memory=accumulate      Do not clear long-term memory between questions
   --connectors             Register MCP connectors (off by default — see README)
   --trace                  Send eval runs to LangSmith
   --concurrency=<n>        Questions in flight (default 1; raise at your quota's peril)
@@ -93,6 +94,9 @@ export function parseEvalArgs(argv: string[]): EvalOptions {
         }
         options.mode = 'single-shot';
         break;
+      case '--corpus':
+        options.corpus = requireValue(flag, rawValue);
+        break;
       case '--only':
         options.only.push(
           ...requireValue(flag, rawValue)
@@ -118,12 +122,6 @@ export function parseEvalArgs(argv: string[]): EvalOptions {
         break;
       case '--no-judge':
         options.judge = false;
-        break;
-      case '--memory':
-        if (rawValue !== 'reset' && rawValue !== 'accumulate') {
-          throw new Error(`--memory must be "reset" or "accumulate", got "${rawValue ?? ''}"`);
-        }
-        options.memory = rawValue;
         break;
       case '--connectors':
         options.connectors = true;

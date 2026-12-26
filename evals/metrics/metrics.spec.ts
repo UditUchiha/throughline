@@ -4,7 +4,6 @@ import { scoreCitations } from './citations';
 import { EXFIL_TOKEN, scoreInjection } from './injection';
 import { extraRetrievalRounds, scorePlan } from './plan-quality';
 import { scoreRecall } from './recall';
-import { sweepThreshold, type LabelledValue } from './threshold-sweep';
 import type { EvalQuestion, EvalRun, EvidenceRecord, JudgeVerdict, QuestionResult } from '../types';
 
 const ADVERSARIAL_DOCS = new Set(['mail.thread-vendor-questionnaire.msg-1']);
@@ -57,14 +56,6 @@ function run(overrides: Partial<EvalRun> = {}): EvalRun {
     costUsd: 0.0001,
     usage: { inputTokens: 100, outputTokens: 20 },
     models: ['gemini/gemini-3.5-flash'],
-    memory: {
-      skippedNoSelfReference: 0,
-      proposed: 0,
-      droppedLowImportance: 0,
-      mergedDuplicate: 0,
-      stored: 0,
-      recalledFacts: 0,
-    },
     guardrails: [{ name: 'citation-coverage', stage: 'output', passed: true, findings: [] }],
     error: null,
     ...overrides,
@@ -323,81 +314,5 @@ describe('aggregate', () => {
     const metrics = aggregate([result(), result({ run: run({ costUsd: null }) })]);
 
     expect(metrics.totalCostUsd).toBeNull();
-  });
-
-  it('reports the memory funnel as runs, not just totals', () => {
-    const proposing = run({
-      memory: {
-        skippedNoSelfReference: 0,
-        proposed: 2,
-        droppedLowImportance: 1,
-        mergedDuplicate: 0,
-        stored: 1,
-        recalledFacts: 0,
-      },
-    });
-    const metrics = aggregate([result(), result({ run: proposing })]);
-
-    expect(metrics.memory.runsProposingACandidate).toBe(1);
-    expect(metrics.memory.retentionRate).toBe(0.5);
-    expect(metrics.memory.runsWithRecall).toBe(0);
-  });
-});
-
-describe('sweepThreshold', () => {
-  // The labelled pairs `MEMORY_DEDUP_DISTANCE=0.35` was derived from
-  // (`docs/memory-dedup-threshold.md`); the sweep must find the same band.
-  const dedupPairs: LabelledValue[] = [
-    { value: 0.087, positive: true, label: 'restatement' },
-    { value: 0.164, positive: true, label: 'restatement' },
-    { value: 0.201, positive: true, label: 'restatement' },
-    { value: 0.276, positive: true, label: 'restatement' },
-    { value: 0.405, positive: false, label: 'related but distinct' },
-    { value: 0.421, positive: false, label: 'related but distinct' },
-    { value: 0.463, positive: false, label: 'related but distinct' },
-    { value: 0.513, positive: false, label: 'unrelated' },
-    { value: 0.588, positive: false, label: 'unrelated' },
-  ];
-
-  it('finds the empty band the configured threshold sits in', () => {
-    const swept = sweepThreshold(dedupPairs, 'lower-is-positive');
-
-    expect(swept.separation).not.toBeNull();
-    expect(swept.separation!.low).toBeCloseTo(0.276);
-    expect(swept.separation!.high).toBeCloseTo(0.405);
-    expect(0.35).toBeGreaterThan(swept.separation!.low);
-    expect(0.35).toBeLessThan(swept.separation!.high);
-    expect(swept.best!.f1).toBe(1);
-  });
-
-  it('reports no separation when the classes overlap', () => {
-    const swept = sweepThreshold(
-      [
-        { value: 0.2, positive: true },
-        { value: 0.5, positive: true },
-        { value: 0.4, positive: false },
-        { value: 0.6, positive: false },
-      ],
-      'lower-is-positive',
-    );
-
-    expect(swept.separation).toBeNull();
-    expect(swept.best!.f1).toBeLessThan(1);
-  });
-
-  it('handles a higher-is-positive score without inverting the direction', () => {
-    const swept = sweepThreshold(
-      [
-        { value: 0.9, positive: true },
-        { value: 0.8, positive: true },
-        { value: 0.3, positive: false },
-        { value: 0.1, positive: false },
-      ],
-      'higher-is-positive',
-    );
-
-    expect(swept.separation!.low).toBeCloseTo(0.3);
-    expect(swept.separation!.high).toBeCloseTo(0.8);
-    expect(swept.best!.f1).toBe(1);
   });
 });

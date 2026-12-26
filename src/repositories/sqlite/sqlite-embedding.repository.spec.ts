@@ -8,7 +8,7 @@ import type { CorpusSource } from '../../common/types/knowledge.types';
 
 const DIMS = 8;
 
-// Pins the filtered search's window widening, exhaustion and ordering.
+// Pins the filtered search's completeness and ordering.
 // Eight dimensions so hand-written vectors stay readable.
 function db(): Database.Database {
   const database = new Database(':memory:');
@@ -90,7 +90,7 @@ describe('SqliteEmbeddingRepository.search', () => {
     expect(rows.map((r) => r.source).sort()).toEqual(['chat', 'notes']);
   });
 
-  it('widens the window rather than under-returning when the source is sparse', async () => {
+  it('fills topK when the source is sparse among the nearest neighbours', async () => {
     // 20 chat chunks in front of 2 mail ones: a fixed over-fetch would return 0.
     await seed([...Array<CorpusSource>(20).fill('chat'), 'mail', 'mail']);
 
@@ -99,6 +99,13 @@ describe('SqliteEmbeddingRepository.search', () => {
 
     expect(hits).toHaveLength(2);
     expect(rows.every((row) => row.source === 'mail')).toBe(true);
+  });
+
+  it('finds a sparse source behind more vectors than one vec0 query may return', async () => {
+    // vec0 refuses k > 4096, which the 3,000-document corpus already passes.
+    await seed([...Array<CorpusSource>(4200).fill('chat'), 'mail']);
+
+    expect(await embeddings.search(vec(0), 5, ['mail'])).toHaveLength(1);
   });
 
   it('returns everything available when the corpus holds fewer than topK of that source', async () => {

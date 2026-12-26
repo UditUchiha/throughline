@@ -67,7 +67,7 @@ export class RecallNode {
   ) {}
 
   async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
+    const emit = createEmitter(config);
     const { signal } = getRunContext(config);
 
     const turnRefs = state.turns.map(toTurnRef);
@@ -87,7 +87,6 @@ export class RecallNode {
       // `askedQuestion` keeps what was typed, for the turn record and the UI.
       ...(resolved === null ? {} : { question: resolved }),
       memoryUsed: refs,
-      events,
     };
   }
 

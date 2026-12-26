@@ -38,14 +38,9 @@ export function createDemoVaultServer(notes: VaultNote[]): McpServer {
       const hits = searchVault(notes, query, Math.min(topK ?? 5, MAX_RESULTS));
 
       return {
-        // `structuredContent` carries a real relevance; the text block is for any other MCP client.
+        // The text block below is for clients that do not read `structuredContent`.
         structuredContent: {
-          results: hits.map((hit) => ({
-            path: hit.path,
-            title: hit.title,
-            text: hit.text,
-            score: hit.score,
-          })),
+          results: hits.map(({ path, title, text }) => ({ path, title, text })),
         },
         content: [
           {

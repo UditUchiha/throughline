@@ -16,6 +16,10 @@ describe('parseEvalArgs', () => {
       expect(parseEvalArgs(['--subset=full']).out).toBe('./evals/results-latest.json');
     });
 
+    it('keeps another corpus out of the canonical file', () => {
+      expect(parseEvalArgs(['--corpus=evals/bench/dev']).out).toBe('evals/bench/dev/results.json');
+    });
+
     it('sends the PR subset to its own file', () => {
       expect(parseEvalArgs(['--subset=pr']).out).toBe('./evals/results-pr-subset.json');
     });
