@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Evidence } from '@/lib/agent-events';
 import { isCorpusTool, searchedPlace, sourceName } from '@/lib/narrate';
-import { displayTitle, splitPassage, supportingUnits, type PassageUnit } from '@/lib/passage';
+import { displayTitle, splitPassage, supportingUnit, type PassageUnit } from '@/lib/passage';
 
 const SOURCE_COLOR: Record<string, string> = {
   mail: 'text-mail',
@@ -19,129 +19,96 @@ export function SourceTag({ evidence: { source, tool } }: { evidence: Evidence }
   );
 }
 
-/**
- * A cited passage, shown around the sentence the claim most likely rests on.
- * `flash` changes every time a reader follows a citation here, which replays the sweep.
- */
-export function SourceNote({
-  marker,
-  label = marker,
+/** Number, title and source of a cited passage. */
+export function SourceHeading({ label, evidence }: { label: number; evidence: Evidence }) {
+  return (
+    <span className="flex items-baseline gap-3">
+      <span className="font-serif text-lg font-semibold text-annotation">{label}</span>
+      <span className="min-w-0">
+        <span className="block leading-snug font-semibold text-ink">
+          {displayTitle(evidence.title)}
+        </span>
+        <SourceTag evidence={evidence} />
+      </span>
+    </span>
+  );
+}
+
+/** A cited passage, shown around the sentence the claim most likely rests on. */
+export function Passage({
   evidence,
-  claims,
-  flash,
-  expandable = true,
+  claim,
+  preview = false,
 }: {
-  marker: number;
-  label?: number;
   evidence: Evidence;
-  claims: string[];
-  flash: number | null;
-  expandable?: boolean;
+  claim: string;
+  /** Holds still and cannot be opened further. */
+  preview?: boolean;
 }) {
-  const ref = useRef<HTMLElement>(null);
   const [whole, setWhole] = useState(false);
   const units = useMemo(() => splitPassage(evidence), [evidence]);
-  const support = useMemo(() => supportingUnits(units, claims), [units, claims]);
+  const support = useMemo(() => supportingUnit(units, claim), [units, claim]);
 
-  useEffect(() => {
-    if (flash === null) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    ref.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
-  }, [flash]);
-
-  // The excerpt runs from one unit before the first supporting unit to one after the
-  // last; without a match, it is the opening.
-  const first = support.at(0);
-  const last = support.at(-1);
-  const from = whole || first === undefined ? 0 : Math.max(first - 1, 0);
-  const to = whole
-    ? units.length
-    : last === undefined
-      ? Math.min(2, units.length)
-      : Math.min(last + 2, units.length);
-  const shown = units.slice(from, to);
-  const marked = new Set(support.map((index) => index - from));
-  const trimmed = from > 0 || to < units.length;
+  // One unit either side of the supporting one; without a match, the opening.
+  const from = whole || support === null ? 0 : Math.max(support - 1, 0);
+  const to = whole ? units.length : Math.min((support ?? 0) + 2, units.length);
 
   return (
-    <article
-      ref={ref}
-      id={expandable ? `source-${marker}` : undefined}
-      tabIndex={-1}
-      className="scroll-mt-24 focus:outline-none"
-      aria-label={`Source ${label}: ${displayTitle(evidence.title)}`}
-    >
-      <header className="flex items-baseline gap-3">
-        <span className="font-serif text-lg font-semibold text-annotation">{label}</span>
-        <div className="min-w-0">
-          <h3 className="font-semibold leading-snug text-ink">{displayTitle(evidence.title)}</h3>
-          <SourceTag evidence={evidence} />
-        </div>
-      </header>
-
-      <div className="mt-2 ml-7 font-serif text-[1.0625rem] leading-relaxed text-ink">
+    <>
+      <div className="font-serif text-[1.0625rem] leading-relaxed text-ink">
         {from > 0 && <span className="text-graphite">… </span>}
-        <Units units={shown} marked={marked} flash={flash} />
+        <Units
+          units={units.slice(from, to)}
+          marked={support === null ? null : support - from}
+          sweep={!preview}
+        />
         {to < units.length && <span className="text-graphite"> …</span>}
       </div>
-
-      {expandable && (trimmed || whole) ? (
+      {support === null && (
+        <p className="mt-2 text-sm text-graphite">
+          No single sentence stands out here, so read the passage itself.
+        </p>
+      )}
+      {!preview && (whole || from > 0 || to < units.length) && (
         <button
           type="button"
           onClick={() => setWhole((value) => !value)}
-          className="mt-2 ml-7 text-sm font-semibold text-annotation underline-offset-4 hover:underline"
+          className="mt-2 text-sm font-semibold text-annotation underline-offset-4 hover:underline"
         >
           {whole ? 'Show less' : 'Show the whole passage'}
         </button>
-      ) : null}
-    </article>
+      )}
+    </>
   );
 }
 
 function Units({
   units,
   marked,
-  flash,
+  sweep,
 }: {
   units: PassageUnit[];
-  marked: Set<number>;
-  flash: number | null;
+  marked: number | null;
+  sweep: boolean;
 }) {
   const chat = units.some((unit) => unit.speaker);
-  if (chat) {
+  return units.map((unit, index) => {
+    const text =
+      index === marked ? (
+        <mark className={`highlight ${sweep ? 'highlight-sweep' : ''}`}>{unit.text}</mark>
+      ) : (
+        unit.text
+      );
+    if (!chat) return <span key={index}>{text} </span>;
     return (
-      <span className="block space-y-1.5">
-        {units.map((unit, index) => (
-          <span key={index} className="block">
-            {unit.speaker && (
-              <span className="font-sans text-sm font-semibold text-graphite">{unit.speaker} </span>
-            )}
-            <Marked text={unit.text} on={marked.has(index)} flash={flash} />
-          </span>
-        ))}
+      <span key={index} className="mt-1.5 block first:mt-0">
+        {unit.speaker && (
+          <span className="font-sans text-sm font-semibold text-graphite">{unit.speaker} </span>
+        )}
+        {text}
       </span>
     );
-  }
-  return (
-    <>
-      {units.map((unit, index) => (
-        <span key={index}>
-          {index > 0 && ' '}
-          <Marked text={unit.text} on={marked.has(index)} flash={flash} />
-        </span>
-      ))}
-    </>
-  );
-}
-
-function Marked({ text, on, flash }: { text: string; on: boolean; flash: number | null }) {
-  if (!on) return <>{text}</>;
-  // Keyed on the flash so a repeat visit restarts the sweep instead of doing nothing.
-  return (
-    <mark key={flash ?? 'still'} className={`highlight ${flash !== null ? 'highlight-sweep' : ''}`}>
-      {text}
-    </mark>
-  );
+  });
 }
 
 /** A passage that was read but not cited: title, source and its opening. */

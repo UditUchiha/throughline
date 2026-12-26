@@ -66,6 +66,11 @@
 }
 
 @layer base {
+  /* A page growing past the window while an answer comes in must not shift sideways. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   body {
     background: var(--paper);
     color: var(--ink);
@@ -90,8 +95,7 @@
 
 /*
  * The supporting sentence. Drawn as a background gradient rather than a colour so
- * it can sweep left to right when a reader jumps to it from a citation, which is
- * the one piece of motion on the page.
+ * it can sweep left to right when a source opens.
  */
 .highlight {
   background-image: linear-gradient(
@@ -135,7 +139,18 @@
   animation: breathe 1.4s ease-in-out infinite;
 }
 
+.sheet {
+  animation: sheet 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .sheet,
   .highlight-sweep,
   .working {
     animation: none;
