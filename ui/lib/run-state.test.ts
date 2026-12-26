@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { EmittedAgentEvent } from './agent-events';
-import { applyEvent, emptyRun, hopCount, runStages, startRun, type RunView } from './run-state';
+import { currentActivity } from './narrate';
+import { applyEvent, emptyRun, startRun, type RunView } from './run-state';
 import { citedEvidence } from './passage';
 
 /** Replays the API's `fixtures/runs/` in place (not copied) so contract drift fails here. */
@@ -33,9 +34,9 @@ describe('applyEvent over recorded runs', () => {
       expect(view.status, slug).toBe('finished');
       expect(view.answer, slug).not.toBeNull();
       expect(view.evidence.length, slug).toBeGreaterThan(0);
-      // An unclosed call would leave a timeline bar pulsing forever.
+      // An unclosed call would read "searching…" forever.
       expect(
-        view.toolCalls.every((call) => call.finishedAtMs !== null),
+        view.toolCalls.every((call) => call.latencyMs !== null),
         slug,
       ).toBe(true);
     }
@@ -60,7 +61,7 @@ describe('applyEvent over recorded runs', () => {
 
     expect(view.planned).toBe(true);
     expect(view.triage?.complexity).toBe('complex');
-    expect(hopCount(view)).toBeGreaterThan(0);
+    expect(view.toolCalls.some((call) => call.hop > 0)).toBe(true);
     expect(view.reflections.some((reflection) => reflection.gapFound)).toBe(true);
     expect(view.subQuestions.some((subQuestion) => subQuestion.hop > 0)).toBe(true);
   });
@@ -83,16 +84,6 @@ describe('applyEvent over recorded runs', () => {
     expect(view.answer?.abstained).toBe(true);
     expect(view.citations).toHaveLength(0);
     expect(view.error).toBeNull();
-  });
-
-  it('keeps parallel tool calls overlapping on the timeline', () => {
-    const view = replay('multihop-helios-owner-cause');
-    const firstHop = view.toolCalls.filter((call) => call.hop === 0);
-    expect(firstHop.length).toBeGreaterThan(1);
-
-    const latestStart = Math.max(...firstHop.map((call) => call.startedAtMs));
-    const earliestFinish = Math.min(...firstHop.map((call) => call.finishedAtMs ?? Infinity));
-    expect(latestStart).toBeLessThan(earliestFinish);
   });
 
   it('dedupes evidence retrieved by more than one sub-question', () => {
@@ -254,30 +245,6 @@ describe('applyEvent edge cases', () => {
     expect(callsById.get('sq2')?.error).toBeNull();
   });
 
-  it('adopts the session the API reports and keeps it through the run', () => {
-    const events = [
-      { type: 'run_started', runId: 'r1', question: 'q', sessionId: 's-1', seq: 0, ts: at(0) },
-      { type: 'triage_done', complexity: 'simple', reasoning: 'one fact', seq: 1, ts: at(10) },
-    ] as EmittedAgentEvent[];
-
-    const view = events.reduce(applyEvent, startRun('q'));
-
-    expect(view.sessionId).toBe('s-1');
-  });
-
-  it('does not let a run without a session id clear the one already held', () => {
-    // Replays and older fixtures carry no session; that must not end the live one.
-    const view = applyEvent(startRun('q', 's-1'), {
-      type: 'run_started',
-      runId: 'r2',
-      question: 'q',
-      seq: 0,
-      ts: at(0),
-    } as EmittedAgentEvent);
-
-    expect(view.sessionId).toBe('s-1');
-  });
-
   it('records a resolved follow-up without overwriting what was asked', () => {
     const view = applyEvent(startRun('Who approved it?'), {
       type: 'followup_resolved',
@@ -333,84 +300,26 @@ describe('applyEvent edge cases', () => {
   });
 });
 
-describe('runStages', () => {
-  /** The view up to and including the first event matching `predicate`. */
-  function replayUntil(slug: string, predicate: (event: EmittedAgentEvent) => boolean): RunView {
-    const fixture = loadFixture(slug);
-    const stop = fixture.events.findIndex(predicate);
-    expect(stop, `${slug} has the event this test stops at`).toBeGreaterThanOrEqual(0);
-    return fixture.events.slice(0, stop + 1).reduce(applyEvent, startRun(fixture.question));
-  }
-
-  it('ends every captured fixture with nothing pending or active', () => {
-    const slugs = readdirSync(FIXTURE_DIR)
-      .filter((file) => file.endsWith('.json'))
-      .map((file) => file.replace(/\.json$/, ''));
-
-    for (const slug of slugs) {
-      const statuses = Object.values(runStages(replay(slug)));
-      expect(
-        statuses.every((status) => status === 'done' || status === 'skipped'),
-        slug,
-      ).toBe(true);
-    }
-  });
-
-  it('shows planning as skipped, not pending, on a simple run', () => {
-    expect(runStages(replay('simple-tariq-start')).plan).toBe('skipped');
-    expect(runStages(replay('multihop-helios-owner-cause')).plan).toBe('done');
-  });
-
-  it('has exactly one active stage at every point of a run', () => {
-    // Every prefix of a run with two reflect→retrieve loops: never two stages at once.
-    const fixture = loadFixture('second-hop-board-outcomes');
-    let view = startRun(fixture.question);
-
-    for (const event of fixture.events.slice(0, -1)) {
+describe('currentActivity over a recorded run', () => {
+  it('names each stage of a run that goes back for a second search', () => {
+    const { question, events } = loadFixture('second-hop-board-outcomes');
+    const lines: string[] = [];
+    let view = startRun(question);
+    // The last events end the run, and nothing narrates a finished one.
+    for (const event of events) {
       view = applyEvent(view, event);
-      const active = Object.values(runStages(view)).filter((status) => status === 'active');
-      expect(active, event.type).toHaveLength(1);
+      if (view.status !== 'streaming') break;
+      const line = currentActivity(view).replace(/^Searching .*/, 'Searching');
+      if (line !== lines.at(-1)) lines.push(line);
     }
-  });
 
-  it('returns to retrieval after a reflection finds a gap', () => {
-    const view = replayUntil(
-      'second-hop-board-outcomes',
-      (event) => event.type === 'reflect_done' && event.gapFound,
-    );
-    const stages = runStages(view);
-
-    expect(stages.retrieve).toBe('active');
-    expect(stages.reflect).toBe('done');
-    expect(stages.answer).toBe('pending');
-  });
-
-  it('is in planning between a complex triage and the plan arriving', () => {
-    const stages = runStages(
-      replayUntil('multihop-helios-owner-cause', (event) => event.type === 'triage_done'),
-    );
-
-    expect(stages.triage).toBe('done');
-    expect(stages.plan).toBe('active');
-    expect(stages.retrieve).toBe('pending');
-  });
-
-  it('marks the stage a run failed in, and only that one', () => {
-    const at = (ms: number) => new Date(Date.parse('2026-09-04T00:00:00.000Z') + ms).toISOString();
-    const events = [
-      { type: 'run_started', runId: 'r1', question: 'q', seq: 0, ts: at(0) },
-      { type: 'triage_done', complexity: 'complex', reasoning: 'two sources', seq: 1, ts: at(10) },
-      { type: 'run_failed', error: 'quota exhausted', seq: 2, ts: at(20) },
-    ] as EmittedAgentEvent[];
-
-    const stages = runStages(events.reduce(applyEvent, startRun('q')));
-
-    expect(stages).toEqual({
-      triage: 'done',
-      plan: 'failed',
-      retrieve: 'pending',
-      reflect: 'pending',
-      answer: 'pending',
-    });
+    expect(lines.slice(0, 4)).toEqual([
+      'Reading the question',
+      'Splitting the question into searches',
+      'Searching',
+      'Checking whether anything is missing',
+    ]);
+    expect(lines.filter((line) => line.startsWith('Checking')).length).toBeGreaterThan(1);
+    expect(lines.at(-1)).toBe('Writing the answer');
   });
 });

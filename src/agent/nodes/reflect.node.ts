@@ -62,14 +62,14 @@ export class ReflectNode {
   ) {}
 
   async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
+    const emit = createEmitter(config);
     const { signal } = getRunContext(config);
     const nextHop = state.hops + 1;
 
     // Check the budget before the call: an unactionable answer is a wasted call.
     if (nextHop > this.config.maxHops || signal.aborted) {
       emit({ type: 'reflect_done', gapFound: false, followUps: [] });
-      return { hops: nextHop, events };
+      return { hops: nextHop };
     }
 
     // Targets are framed as labels, not functions: some models otherwise emit a real
@@ -118,7 +118,7 @@ Propose at most 2 follow-ups. Use only the target names listed above. Reply with
     if (!parsed) {
       this.logger.warn(`Unparseable reflect response, proceeding to synthesis: ${result.text}`);
       emit({ type: 'reflect_done', gapFound: false, followUps: [] });
-      return { hops: nextHop, events };
+      return { hops: nextHop };
     }
 
     const followUps = this.toSubQuestions(parsed.followUps ?? [], state, nextHop);
@@ -126,7 +126,7 @@ Propose at most 2 follow-ups. Use only the target names listed above. Reply with
     const gapFound = parsed.gapFound === true && followUps.length > 0;
 
     emit({ type: 'reflect_done', gapFound, followUps });
-    return { hops: nextHop, subQuestions: followUps, events };
+    return { hops: nextHop, subQuestions: followUps };
   }
 
   // Fenced because this node reads documents and then names a tool, the one place an

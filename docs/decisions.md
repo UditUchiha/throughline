@@ -4,7 +4,7 @@ The choices that shape this codebase, why each was made, and what it costs.
 
 ## One OpenAI-compatible client instead of a class per vendor
 
-Gemini, Groq, OpenRouter and Ollama all serve an OpenAI-compatible `/v1` API, so there is one
+Gemini, Groq, OpenRouter, OpenAI and Ollama all serve an OpenAI-compatible `/v1` API, so there is one
 `OpenAICompatibleProvider` with a configurable `baseURL` and a per-provider model map. Calling
 code asks for a logical tier (`fast`, `default`, `deep`) and never names a model.
 `FailoverLlmService` walks a configured chain of providers when one refuses. The cost is that a
@@ -97,13 +97,16 @@ One judge call returns all three verdicts for a question, which keeps the suite 
 quotas at the price of the verdicts not being independent. `pnpm eval:judge-agreement` checks
 the judge against twenty hand labels.
 
-## Retrieved text is untrusted, and no tool argument comes from it
+## Retrieved text is untrusted, and tools can only search
 
 Once the system reads mail, documents are attacker-controlled. The defence is structural: a tool
-takes `{query, topK, signal}`, the planner emits a tool name and a question, and no code path
-carries text from a passage into a tool parameter. That holds even when the model fully obeys an
-injected instruction, and `injection-resistance.spec.ts` proves it with every model stubbed to
-comply. Fencing retrieved text as untrusted in prompts is defence in depth on top of that. The
+takes `{query, topK, signal}`, only allowlisted tools are registered, and an unknown tool name
+falls back to the default search. That holds even when the model fully obeys an injected
+instruction, and `injection-resistance.spec.ts` checks it with every model stubbed to comply.
+One channel stays open: `reflect` reads passages and writes the text of a follow-up search, so a
+hostile document can influence a query. Over the local corpus that finds the wrong passage at
+worst; a remote connector would receive that text, so connect only servers you trust with it.
+Fencing retrieved text as untrusted in prompts is defence in depth on top of that. The
 input guardrail refuses only oversized or padded questions; refusing on injection vocabulary
 would also refuse honest questions about the attacks the corpus describes.
 

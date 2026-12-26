@@ -1,5 +1,5 @@
 import type { ChatTier } from './llm.types';
-import type { LlmProvider } from '../../config/app-config.service';
+import type { AppConfigService, LlmProvider } from '../../config/app-config.service';
 
 type TierMap = Record<ChatTier, string>;
 
@@ -28,13 +28,17 @@ const PROVIDER_TIERS: Record<LlmProvider, TierMap> = {
     default: 'qwen3.5:9b',
     deep: 'qwen3.5:9b',
   },
+  openai: {
+    fast: 'gpt-6-luna',
+    default: 'gpt-6.2-sol',
+    deep: 'gpt-6.2-sol',
+  },
 };
 
-const PROVIDER_BASE_URLS: Record<LlmProvider, string> = {
+const FIXED_BASE_URLS: Record<Exclude<LlmProvider, 'ollama' | 'openai'>, string> = {
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/',
   groq: 'https://api.groq.com/openai/v1',
   openrouter: 'https://openrouter.ai/api/v1',
-  ollama: 'http://localhost:11434/v1',
 };
 
 export function resolveModel(
@@ -45,7 +49,11 @@ export function resolveModel(
   return overrides[tier] ?? PROVIDER_TIERS[provider][tier];
 }
 
-export function resolveBaseUrl(provider: LlmProvider, ollamaUrl?: string): string {
-  if (provider === 'ollama' && ollamaUrl) return `${ollamaUrl}/v1`;
-  return PROVIDER_BASE_URLS[provider];
+export function resolveBaseUrl(
+  provider: LlmProvider,
+  config: Pick<AppConfigService, 'ollamaUrl' | 'openaiBaseUrl'>,
+): string {
+  if (provider === 'ollama') return `${config.ollamaUrl}/v1`;
+  if (provider === 'openai') return config.openaiBaseUrl;
+  return FIXED_BASE_URLS[provider];
 }

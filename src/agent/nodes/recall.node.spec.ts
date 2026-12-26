@@ -85,15 +85,12 @@ function state(question: string, turns: SessionTurn[]): AgentState {
   return {
     question,
     askedQuestion: question,
-    sessionId: 'session-1',
-    runId: 'run-2',
     complexity: 'complex',
     subQuestions: [],
     evidence: [],
     memoryUsed: [],
     hops: 0,
     answer: null,
-    events: [],
     turns,
   };
 }

@@ -1,57 +1,23 @@
 import { mintEvidenceId } from '../../agent/citations';
-import {
-  calibrateDistance,
-  relevanceFromRank,
-  toRetrievedChunks,
-  type McpToolResult,
-} from './mcp-results';
+import { toRetrievedChunks, type McpToolResult } from './mcp-results';
 
 const options = { namespace: 'obsidian', source: 'notes' as const, topK: 5 };
 
-describe('calibrateDistance', () => {
-  it('maps better relevance to a smaller distance', () => {
-    expect(calibrateDistance(1)).toBeLessThan(calibrateDistance(0));
-  });
-
-  // A connector's top hit competes with good corpus evidence without outranking all of it.
-  it('keeps a connector inside the measured corpus band rather than beneath it', () => {
-    expect(calibrateDistance(1)).toBeGreaterThan(0.406);
-    expect(calibrateDistance(0)).toBeLessThan(0.65);
-  });
-
-  it('clamps a score outside 0..1 rather than inventing a distance off the scale', () => {
-    expect(calibrateDistance(4)).toBe(calibrateDistance(1));
-    expect(calibrateDistance(-4)).toBe(calibrateDistance(0));
-  });
-});
-
-describe('relevanceFromRank', () => {
-  it('places a lone unscored result mid-band rather than at the top', () => {
-    expect(relevanceFromRank(0, 1)).toBe(0.5);
-    expect(calibrateDistance(relevanceFromRank(0, 1))).toBeGreaterThan(calibrateDistance(1));
-  });
-
-  it('descends with position', () => {
-    expect(relevanceFromRank(0, 3)).toBeGreaterThan(relevanceFromRank(2, 3));
-  });
-});
-
 describe('toRetrievedChunks', () => {
-  it('reads structuredContent results, keeping the server’s own scores', () => {
+  it('reads structuredContent results in the server’s order, with no distance of their own', () => {
     const result: McpToolResult = {
       structuredContent: {
         results: [
-          { path: 'Projects/Helios.md', title: 'Helios', text: 'billing migration', score: 1 },
-          { path: 'Inbox/Scratch.md', title: 'Scratch', text: 'unsorted', score: 0.2 },
+          { path: 'Projects/Helios.md', title: 'Helios', text: 'billing migration' },
+          { path: 'Inbox/Scratch.md', title: 'Scratch', text: 'unsorted' },
         ],
       },
     };
 
     const chunks = toRetrievedChunks(result, options);
 
-    expect(chunks).toHaveLength(2);
-    expect(chunks[0].articleTitle).toBe('Helios');
-    expect(chunks[0].distance).toBeLessThan(chunks[1].distance);
+    expect(chunks.map((chunk) => chunk.articleTitle)).toEqual(['Helios', 'Scratch']);
+    expect(chunks[0].distance).toBeNull();
     expect(chunks[0].source).toBe('notes');
   });
 
@@ -174,14 +140,6 @@ describe('toRetrievedChunks', () => {
 
       expect(first.text).toContain('first hit');
       expect(first.text).toContain('second hit');
-    });
-
-    // Obsidian scores are small negatives (-0.16 beats -0.21); clamping would erase the order.
-    it('ignores a score off the 0..1 scale and ranks by position', () => {
-      const chunks = toRetrievedChunks(obsidianResult, options);
-
-      expect(chunks[0].distance).toBeLessThan(chunks[1].distance);
-      expect(new Set(chunks.map((chunk) => chunk.distance)).size).toBe(2);
     });
 
     it('still reads prose that merely starts with a brace as one passage', () => {

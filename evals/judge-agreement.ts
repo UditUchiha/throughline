@@ -10,7 +10,6 @@ import 'reflect-metadata';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { flagInt, flagValue } from './harness/flags';
-import { emptyMemoryActivity } from './types';
 import { dirname, join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { loadMarkdownArticles } from '../src/knowledge/markdown-loader';
@@ -95,7 +94,6 @@ function synthesiseRun(item: LabelItem, textByDocId: Map<string, string>): EvalR
     costUsd: 0,
     usage: { inputTokens: 0, outputTokens: 0 },
     models: [],
-    memory: emptyMemoryActivity(),
     guardrails: [],
     error: null,
   };

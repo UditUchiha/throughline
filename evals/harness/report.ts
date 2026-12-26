@@ -83,8 +83,7 @@ export function renderTable(result: SuiteResult, other: SuiteResult | null): str
   lines.push('');
   lines.push(`  ${config.mode}  —  ${metrics.questions} question(s), ${metrics.failed} failed`);
   lines.push(
-    `  subset=${config.subset}  connectors=${config.connectors}  memory=${config.memory}  ` +
-      `answerer=${config.answerProvider}`,
+    `  subset=${config.subset}  connectors=${config.connectors}  answerer=${config.answerProvider}`,
   );
   lines.push(
     `  judge=${config.judge.model ?? 'none'}` +
@@ -175,35 +174,6 @@ export function renderTable(result: SuiteResult, other: SuiteResult | null): str
     lines.push(`    ${name.padEnd(width - 2)}${pct(rate)}`);
   }
 
-  const memory = metrics.memory;
-  lines.push('');
-  lines.push('  long-term memory funnel');
-  lines.push(
-    `    runs skipped by the gate   ${memory.runsSkippedByGate}/${metrics.questions}` +
-      `  (no first-person marker, so no extraction call at all)`,
-  );
-  lines.push(
-    `    runs proposing a candidate ${memory.runsProposingACandidate}/${metrics.questions}` +
-      (memory.runsSkippedByGate > 0
-        ? `  — of the ${metrics.questions - memory.runsSkippedByGate} that reached the extractor`
-        : ''),
-  );
-  lines.push(
-    `    proposed → dropped / merged / stored   ${memory.proposed} → ${memory.droppedLowImportance} / ${memory.mergedDuplicate} / ${memory.stored}`,
-  );
-  lines.push(
-    `    retention rate (stored/proposed)       ${
-      memory.retentionRate === null
-        ? 'n/a (nothing proposed)'
-        : `${(memory.retentionRate * 100).toFixed(1)}%`
-    }`,
-  );
-  lines.push(
-    `    runs influenced by a recalled fact     ${memory.runsWithRecall}` +
-      (memory.runsWithRecall === 0
-        ? '  (no cross-question contamination)'
-        : '  ⚠ these scores are order-dependent'),
-  );
   lines.push('');
 
   return lines.join('\n');

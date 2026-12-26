@@ -77,15 +77,12 @@ function state(overrides: Partial<AgentState> = {}): AgentState {
   return {
     question: 'Did it ship on time?',
     askedQuestion: 'Did it ship on time?',
-    sessionId: 'session-1',
-    runId: 'run-1',
     complexity: 'simple',
     subQuestions: [],
     evidence: [evidence(1), evidence(2)],
     memoryUsed: [],
     hops: 1,
     answer: null,
-    events: [],
     turns: [],
     ...overrides,
   };
@@ -205,6 +202,44 @@ describe('SynthesizeNode', () => {
 
       expect(prompts[0]).not.toContain('Remembered about the person asking');
     });
+  });
+
+  it('fails instead of claiming the sources hold no answer when no search worked', async () => {
+    const sq = (id: string, status: 'done' | 'failed') =>
+      ({ id, text: 'q', tool: 'mail_search', status, hop: 0 }) as const;
+    const run = (...subQuestions: ReturnType<typeof sq>[]) =>
+      new SynthesizeNode(stubLlm('unused').llm).run(
+        state({ evidence: [], subQuestions }),
+        graphConfig().config,
+      );
+
+    await expect(run(sq('sq0', 'failed'), sq('sq1', 'failed'))).rejects.toThrow(
+      'Every search failed',
+    );
+    // One search ran and found nothing, so an abstention is honest.
+    expect(answerOf(await run(sq('sq0', 'done'), sq('sq1', 'failed'))).abstained).toBe(true);
+  });
+
+  it('asks again after an unusable reply, and fails when the second is no better', async () => {
+    const good = { answer: 'It shipped late [1].', abstained: false };
+    const recovered = await new SynthesizeNode(stubLlm('not json', good).llm).run(
+      state(),
+      graphConfig().config,
+    );
+    expect(answerOf(recovered).text).toBe('It shipped late [1].');
+
+    for (const second of ['still not json', new Error('quota')]) {
+      const { llm } = stubLlm('not json', second);
+      await expect(new SynthesizeNode(llm).run(state(), graphConfig().config)).rejects.toThrow();
+    }
+  });
+
+  it('reads a grouped marker as separate citations', async () => {
+    const { llm } = stubLlm({ answer: 'It shipped late [1, 2].', abstained: false });
+    const answer = answerOf(await new SynthesizeNode(llm).run(state(), graphConfig().config));
+
+    expect(answer.text).toBe('It shipped late [1][2].');
+    expect(answer.citations.map((citation) => citation.marker)).toEqual([1, 2]);
   });
 
   it('records the turn even with no evidence to answer from', async () => {

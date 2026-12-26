@@ -71,6 +71,18 @@ export class IndexingService {
         continue;
       }
 
+      const texts = chunkText(loaded.content, this.config.chunkSize, this.config.chunkOverlap);
+      // Before the old chunks go, so a refused embedding leaves the document searchable.
+      const embeddings = await this.embeddingsService.embed(texts);
+
+      if (summary.indexed.length === 0) {
+        // With the first vectors, not after the last: an interrupted build is checked at boot too.
+        await this.indexStateRepository.setMeta(
+          'embedding_identity',
+          embeddingIdentity(this.embeddingsService.modelId, this.embeddingsService.dimensions),
+        );
+      }
+
       const existingArticle = await this.articleRepository.findByPath(loaded.path);
       if (existingArticle) {
         const oldChunks = await this.chunkRepository.findByArticleId(existingArticle.id);
@@ -86,7 +98,6 @@ export class IndexingService {
         checksum: loaded.checksum,
       });
 
-      const texts = chunkText(loaded.content, this.config.chunkSize, this.config.chunkOverlap);
       const chunks = await this.chunkRepository.insertMany(
         article.id,
         texts.map((text, i) => ({
@@ -97,7 +108,6 @@ export class IndexingService {
         })),
       );
 
-      const embeddings = await this.embeddingsService.embed(chunks.map((c) => c.text));
       await this.embeddingRepository.insertMany(
         chunks.map((c, i) => ({ chunkId: c.id, embedding: embeddings[i] })),
       );
@@ -113,33 +123,24 @@ export class IndexingService {
       summary.totalChunks += chunks.length;
     }
 
-    if (summary.indexed.length > 0) {
-      const identity = embeddingIdentity(
-        this.embeddingsService.modelId,
-        this.embeddingsService.dimensions,
-      );
-      await this.indexStateRepository.setMeta('embedding_identity', identity);
-    }
-
     return summary;
   }
 
   /**
-   * Deletion is inferred from absence, so an empty corpus directory (bad
-   * `KNOWLEDGE_PATH`, a mount over it, a missing `COPY corpus`) would wipe the
-   * whole index. Throw instead; an empty corpus with an empty index is a fresh install.
+   * Deletion is inferred from absence, so an empty or unrelated corpus directory (a bad
+   * `KNOWLEDGE_PATH`, a `DATABASE_PATH` that belongs to another corpus, a missing `COPY corpus`)
+   * would wipe the whole index. Throw when not one indexed document is still there.
    */
-  private async assertCorpusPresent(articles: unknown[]): Promise<void> {
-    if (articles.length > 0) return;
-
+  private async assertCorpusPresent(articles: { path: string }[]): Promise<void> {
+    const present = new Set(articles.map((article) => article.path));
     const indexed = await this.indexStateRepository.all();
-    if (indexed.length === 0) return;
+    if (indexed.length === 0 || indexed.some((state) => present.has(state.path))) return;
 
     throw new Error(
-      `Refusing to reindex: no documents found under "${this.config.knowledgePath}", but the ` +
-        `index holds ${indexed.length}. Continuing would delete every one of them. Check ` +
-        `KNOWLEDGE_PATH and that the corpus is present (a container needs \`COPY corpus\`); ` +
-        `if the corpus really is empty, clear the index deliberately instead.`,
+      `Refusing to reindex: none of the ${indexed.length} indexed document(s) are under ` +
+        `"${this.config.knowledgePath}". Continuing would delete every one of them. Check that ` +
+        `KNOWLEDGE_PATH and DATABASE_PATH belong together and that the corpus is present (a ` +
+        `container needs \`COPY corpus\`); to replace the corpus, delete the index deliberately.`,
     );
   }
 

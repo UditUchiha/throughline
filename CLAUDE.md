@@ -67,7 +67,8 @@ author, audience). Use `/add-fact` to extend the ledger.
 
 - `ui/lib/agent-events.ts` mirrors `src/agent/events.ts`. `cd ui && pnpm test` replays
   `fixtures/runs/*.json` through the reducer and fails on drift.
-- `ui/lib/api.ts` mirrors `src/agent/examples/example-question.ts` and `GET /agent/sources`.
+- `ui/lib/api.ts` mirrors `src/agent/examples/example-question.ts`, `GET /agent/sources` and
+  `GET /agent/runs/:runId`.
   Nothing pins it, so keep `QuestionCategory` and `CorpusSource` open: an unknown value renders
   with its raw name.
 
@@ -90,15 +91,14 @@ Traps:
 - `MEMORY_DEDUP_DISTANCE` and `MEMORY_RECALL_DISTANCE` are specific to the embedding model;
   re-measure them if `EMBEDDING_MODEL` changes (`docs/memory-dedup-threshold.md`).
 - Connector evidence ids are namespaced (`externalChunkId`) so they cannot collide with corpus
-  chunk ids. A connector's `distance` is calibrated from rank, not measured.
+  chunk ids. A connector's `distance` is `null`.
 - Only tools named in a server's `allowTools` are registered, and no tool argument is ever
   derived from document text.
 - Node changes do not alter the eval `RunFingerprint`; measure them with `--fresh`.
 
 ## Eval traps
 
-- The suite runs with connectors off and memory reset between questions; both are recorded
-  in the results.
+- The suite runs with connectors and long-term memory off.
 - A failed run is never cached, and a judge failure degrades one question, not the suite.
 - `citationValidity` rises as the agent cites less; read it beside `cited / answered`.
 - `eval:compare` refuses to gate a run with more than 10% failures, on either side.

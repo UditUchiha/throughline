@@ -29,7 +29,9 @@ export class ReindexScheduler implements OnModuleInit {
         `Background reindex: indexed=${summary.indexed.length} skipped=${summary.skipped.length} removed=${summary.removed.length} chunks=${summary.totalChunks}`,
       );
     } catch (err) {
-      this.logger.error('Background reindex failed', err);
+      this.logger.error(
+        `Background reindex failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }

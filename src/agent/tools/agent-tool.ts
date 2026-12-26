@@ -15,8 +15,6 @@ export interface AgentTool {
   readonly name: string;
   /** Shown verbatim to the planner — write it for the model, not for humans. */
   readonly description: string;
-  /** JSON Schema for `AgentToolInput`, forwarded to structured-output calls. */
-  readonly inputSchema: Record<string, unknown>;
   execute(input: AgentToolInput): Promise<RetrievedChunk[]>;
 }
 

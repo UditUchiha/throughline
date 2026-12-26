@@ -489,7 +489,14 @@ async function main() {
     for (const { source, doc } of allDocs) {
       const path = filePathFor(source, doc);
       if (!existsSync(path)) {
-        console.log(`  [missing] ${doc.docId} — no file at ${path}`);
+        report.push({
+          docId: doc.docId,
+          source,
+          path,
+          factIds: doc.factIds,
+          verification: [{ token: 'the document file itself', found: false }],
+          needsReview: true,
+        });
         continue;
       }
       // Strip frontmatter as the loader does.
@@ -508,6 +515,8 @@ async function main() {
       });
     }
     writeReport(report);
+    // 2, because 1 already means the ledger itself is invalid; the edit hook tells them apart.
+    if (report.some((entry) => entry.needsReview)) process.exitCode = 2;
     return;
   }
 

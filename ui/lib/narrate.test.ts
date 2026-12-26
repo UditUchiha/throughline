@@ -8,8 +8,6 @@ function call(tool: string, hop = 0, finished = true): ToolCall {
     subQuestionId: 'sq1',
     tool,
     input: 'q',
-    startedAtMs: 0,
-    finishedAtMs: finished ? 10 : null,
     latencyMs: finished ? 10 : null,
     evidenceIds: [],
     hop,

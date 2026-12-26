@@ -3,7 +3,7 @@ import type { ChatResult, LlmService } from '../../ai/llm/llm.types';
 import type { AppConfigService } from '../../config/app-config.service';
 import type { RetrievedChunk } from '../../rag/retrieved-chunk.type';
 import { AGENT_RUN_CONTEXT, type AgentRunContext } from '../agent-run-context';
-import type { AgentEvent, EmittedAgentEvent } from '../events';
+import type { EmittedAgentEvent } from '../events';
 import type { SubQuestion } from '../agent.types';
 import type { AgentState } from '../state';
 import type { AgentTool } from '../tools/agent-tool';
@@ -14,7 +14,6 @@ function stubTool(name: string): AgentTool {
   return {
     name,
     description: `${name} description`,
-    inputSchema: { type: 'object' },
     execute: (): Promise<RetrievedChunk[]> => Promise.resolve([]),
   };
 }
@@ -63,15 +62,12 @@ function state(question: string): AgentState {
   return {
     question,
     askedQuestion: question,
-    sessionId: 'session-1',
-    runId: 'run-1',
     complexity: 'complex',
     subQuestions: [],
     evidence: [],
     memoryUsed: [],
     hops: 0,
     answer: null,
-    events: [],
     turns: [],
   };
 }
@@ -87,8 +83,8 @@ describe('PlanNode', () => {
     const { llm } = stubLlm(
       JSON.stringify({
         subQuestions: [
-          { id: 'sq1', text: 'When did Helios slip?', tool: 'mail_search', dependsOn: [] },
-          { id: 'sq2', text: 'Who raised the concern?', tool: 'chat_search', dependsOn: ['sq1'] },
+          { id: 'sq1', text: 'When did Helios slip?', tool: 'mail_search' },
+          { id: 'sq2', text: 'Who raised the concern?', tool: 'chat_search' },
         ],
       }),
     );
@@ -121,7 +117,6 @@ describe('PlanNode', () => {
         tool: 'chat_search',
         status: 'pending',
         hop: 0,
-        dependsOn: ['sq1'],
       },
     ]);
     expect(emitted.map((e) => e.type)).toEqual(['plan_created']);
@@ -139,7 +134,7 @@ describe('PlanNode', () => {
   it('substitutes the default tool when the planner invents a tool name', async () => {
     const { llm } = stubLlm(
       JSON.stringify({
-        subQuestions: [{ id: 'sq1', text: 'anything', tool: 'jira_search', dependsOn: [] }],
+        subQuestions: [{ id: 'sq1', text: 'anything', tool: 'jira_search' }],
       }),
     );
 
@@ -151,21 +146,6 @@ describe('PlanNode', () => {
     expect((update.subQuestions as SubQuestion[])[0].tool).toBe('all_sources_search');
   });
 
-  it('drops dependsOn ids that were never planned, which would deadlock execute', async () => {
-    const { llm } = stubLlm(
-      JSON.stringify({
-        subQuestions: [{ id: 'sq1', text: 'anything', tool: 'mail_search', dependsOn: ['sq9'] }],
-      }),
-    );
-
-    const update = await new PlanNode(llm, registry, stubConfig(5)).run(
-      state('q'),
-      graphConfig().config,
-    );
-
-    expect((update.subQuestions as SubQuestion[])[0].dependsOn).toBeUndefined();
-  });
-
   it('caps fan-out at MAX_FAN_OUT', async () => {
     const { llm } = stubLlm(
       JSON.stringify({
@@ -173,7 +153,6 @@ describe('PlanNode', () => {
           id: `sq${i + 1}`,
           text: `q${i + 1}`,
           tool: 'mail_search',
-          dependsOn: [],
         })),
       }),
     );
@@ -210,8 +189,8 @@ describe('PlanNode', () => {
     const { llm } = stubLlm(
       JSON.stringify({
         subQuestions: [
-          { id: 'sq1', text: 'first', tool: 'mail_search', dependsOn: [] },
-          { id: 'sq1', text: 'second', tool: 'chat_search', dependsOn: [] },
+          { id: 'sq1', text: 'first', tool: 'mail_search' },
+          { id: 'sq1', text: 'second', tool: 'chat_search' },
         ],
       }),
     );
@@ -236,22 +215,5 @@ describe('PlanNode', () => {
 
     const context = config.configurable?.[AGENT_RUN_CONTEXT] as AgentRunContext;
     expect(context.usage.inputTokens).toBe(1);
-  });
-
-  it('emits the plan into state for replay as well as to the live sink', async () => {
-    const { llm } = stubLlm(
-      JSON.stringify({
-        subQuestions: [{ id: 'sq1', text: 'q', tool: 'mail_search', dependsOn: [] }],
-      }),
-    );
-
-    const update = await new PlanNode(llm, registry, stubConfig(5)).run(
-      state('q'),
-      graphConfig().config,
-    );
-
-    const events = update.events as AgentEvent[];
-    expect(events).toHaveLength(1);
-    expect(events[0].type).toBe('plan_created');
   });
 });

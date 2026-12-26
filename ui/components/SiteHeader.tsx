@@ -7,6 +7,7 @@ import { useAsk } from './AskProvider';
 const PAGES = [
   { href: '/', label: 'Ask' },
   { href: '/sources', label: 'Sources' },
+  { href: '/history', label: 'History' },
   { href: '/how-it-works', label: 'How it works' },
 ];
 
@@ -27,8 +28,14 @@ export function SiteHeader() {
           <Link
             key={page.href}
             href={page.href}
-            aria-current={pathname === page.href ? 'page' : undefined}
-            className="border-b-2 border-transparent py-1 text-graphite hover:text-ink aria-[current=page]:border-annotation aria-[current=page]:text-ink"
+            aria-current={
+              pathname === page.href
+                ? 'page'
+                : page.href !== '/' && pathname.startsWith(`${page.href}/`)
+                  ? 'true'
+                  : undefined
+            }
+            className="border-b-2 border-transparent py-1 text-graphite hover:text-ink aria-[current]:border-annotation aria-[current]:text-ink"
           >
             {page.label}
           </Link>

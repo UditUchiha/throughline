@@ -1,5 +1,6 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
-import OpenAI, { APIError } from 'openai';
+import OpenAI, { APIError, APIUserAbortError } from 'openai';
 import type { AppConfigService, LlmProvider } from '../../config/app-config.service';
 import { resolveBaseUrl, resolveModel } from './model-tiers';
 import type { ChatMessage, ChatOptions, ChatResult, ChatTier, LlmService } from './llm.types';
@@ -33,12 +34,12 @@ export class OpenAICompatibleProvider implements LlmService {
     // Log name for this hop ("gemini#2"); `provider` stays the enum because pricing keys on it.
     readonly label: string = provider,
   ) {
-    const baseURL = resolveBaseUrl(provider, this.config.ollamaUrl);
+    const baseURL = resolveBaseUrl(provider, this.config);
 
     const client = new OpenAI({
       baseURL,
       apiKey,
-      maxRetries: this.config.llmMaxRetries,
+      maxRetries: 0, // see `send`
       timeout: this.config.llmTimeoutMs,
     });
 
@@ -94,10 +95,7 @@ export class OpenAICompatibleProvider implements LlmService {
 
     let response: OpenAI.Chat.Completions.ChatCompletion;
     try {
-      response = await this.client.chat.completions.create(params, {
-        signal: options.signal,
-        ...requestTimeout(options),
-      });
+      response = await this.send(params, options);
     } catch (error) {
       // Some providers 400 when the *generation* misses the schema (Groq gpt-oss: "Generated
       // JSON does not match the expected schema"). Retry once without response_format and
@@ -140,6 +138,32 @@ export class OpenAICompatibleProvider implements LlmService {
     };
   }
 
+  /**
+   * The SDK's own retry sleeps through any `Retry-After` and ignores the abort signal, so a spent
+   * quota would hold a run open instead of reaching the next provider. A wait longer than one
+   * call may take counts as a refusal.
+   */
+  private async send(
+    params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+    options: ChatOptions,
+  ): Promise<OpenAI.Chat.Completions.ChatCompletion> {
+    const longestWaitMs = options.timeoutMs ?? this.config.llmTimeoutMs;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.client.chat.completions.create(params, {
+          signal: options.signal,
+          ...requestTimeout(options),
+        });
+      } catch (error) {
+        const waitMs = retryDelayMs(error, attempt);
+        if (waitMs === null || waitMs > longestWaitMs || attempt >= this.config.llmMaxRetries) {
+          throw error;
+        }
+        await sleep(waitMs, undefined, { signal: options.signal });
+      }
+    }
+  }
+
   private async retryWithoutStructuredOutput(
     params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
     options: ChatOptions,
@@ -156,10 +180,7 @@ export class OpenAICompatibleProvider implements LlmService {
     delete withoutSchema.response_format;
 
     try {
-      return await this.client.chat.completions.create(withoutSchema, {
-        signal: options.signal,
-        ...requestTimeout(options),
-      });
+      return await this.send(withoutSchema, options);
     } catch (retryError) {
       throw this.describeFailure(retryError, model, tier);
     }
@@ -182,6 +203,17 @@ export class OpenAICompatibleProvider implements LlmService {
     }
     return error instanceof Error ? error : new Error(String(error));
   }
+}
+
+/** Null when trying again cannot help. No status means the connection failed or timed out. */
+function retryDelayMs(error: unknown, attempt: number): number | null {
+  if (!(error instanceof APIError) || error instanceof APIUserAbortError) return null;
+  const status = error.status as number | undefined;
+  if (status !== undefined && status < 500 && ![408, 409, 429].includes(status)) return null;
+
+  const headers = error.headers as Headers | undefined;
+  const askedMs = Number(headers?.get('retry-after') ?? NaN) * 1000;
+  return Number.isFinite(askedMs) ? askedMs : 500 * 2 ** attempt;
 }
 
 // The SDK rejects a `timeout` key whose value is undefined, so omit it unless overridden.

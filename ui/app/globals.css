@@ -140,7 +140,4 @@
   .working {
     animation: none;
   }
-  html {
-    scroll-behavior: auto !important;
-  }
 }

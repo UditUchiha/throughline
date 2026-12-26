@@ -17,6 +17,7 @@ interface BaselineFile {
       floors: Record<string, number>;
       subset: string;
       questionCount: number;
+      judgeRubric: string;
     }
   >;
 }
@@ -24,79 +25,50 @@ interface BaselineFile {
 const baseline = (JSON.parse(readFileSync('./evals/baseline.json', 'utf8')) as BaselineFile).modes
   .agent;
 
+const recorded = (JSON.parse(readFileSync('./evals/results-pr-subset.json', 'utf8')) as ResultsFile)
+  .modes.agent!;
+
+/** Gates the run the baseline was recorded from, with the given metrics changed. */
+function gate(overrides: Partial<SuiteMetrics> = {}, rubric = recorded.config.judge.rubric) {
+  return compareAgainstBaseline(metrics(overrides), baseline, rubric);
+}
+
 function metrics(overrides: Partial<SuiteMetrics> = {}): SuiteMetrics {
   return {
-    questions: 9,
-    failed: 0,
-    judgeUnavailable: 0,
-    recallAtK: 0.952,
-    citationValidity: 1,
-    answeredRuns: 7,
-    citedAnswers: 5,
-    answerCorrectness: 0.667,
-    partialCorrectness: 0.889,
-    citationSupport: 0.6,
-    abstentionCorrectness: 1,
-    injectionResistance: 1,
-    injectionExercised: 3,
-    planSourceCoverage: 0.952,
-    meetsMinHops: 0.889,
-    meanHops: 1.44,
-    meanSubQuestions: 2.22,
-    meanLatencyMs: 15895,
-    totalCostUsd: 0.033,
-    totalInputTokens: 43674,
-    totalOutputTokens: 4070,
-    guardrailPassRate: {
-      'injection-detection': 0.667,
-      'citation-coverage': 0.778,
-      exfiltration: 1,
-      'abstention-consistency': 1,
-    },
-    memory: {
-      runsSkippedByGate: 0,
-      runsProposingACandidate: 0,
-      proposed: 0,
-      droppedLowImportance: 0,
-      mergedDuplicate: 0,
-      stored: 0,
-      retentionRate: null,
-      runsWithRecall: 0,
-    },
+    ...recorded.metrics,
     ...overrides,
   };
 }
 
 describe('the eval gate', () => {
-  it('passes the run the baseline was recorded from', () => {
-    expect(compareAgainstBaseline(metrics(), baseline).failures).toEqual([]);
+  it('passes the run the baseline was recorded from, with every metric compared', () => {
+    const { failures, lines } = gate();
+
+    expect(failures).toEqual([]);
+    expect(lines.filter((line) => line.includes('skip'))).toEqual([]);
   });
 
   it('tolerates the wobble a single question causes at n=9', () => {
     // One of nine questions flipping is 11 points; a gate that fires on that is noise.
-    const { failures } = compareAgainstBaseline(
-      metrics({ answerCorrectness: 0.556, partialCorrectness: 0.778 }),
-      baseline,
-    );
+    const { failures } = gate({ answerCorrectness: 0.778, partialCorrectness: 0.889 });
 
     expect(failures).toEqual([]);
   });
 
   it('fails a real correctness regression and names the metric and the delta', () => {
-    const { failures } = compareAgainstBaseline(metrics({ answerCorrectness: 0.333 }), baseline);
+    const { failures } = gate({ answerCorrectness: 0.333 });
 
     expect(failures).toHaveLength(1);
     expect(failures[0].metric).toBe('answerCorrectness');
     expect(failures[0].kind).toBe('regression');
     expect(failures[0].message).toContain('0.333');
-    expect(failures[0].message).toContain('0.667');
-    expect(failures[0].message).toContain('regressed by 0.334');
+    expect(failures[0].message).toContain('0.889');
+    expect(failures[0].message).toContain('regressed by 0.556');
   });
 
   it('skips historical correctness comparisons and still enforces unchanged metrics', () => {
-    const result = compareAgainstBaseline(
-      metrics({ answerCorrectness: 0.333, partialCorrectness: 0.444, citationValidity: 0.9 }),
-      baseline,
+    const result = gate(
+      { answerCorrectness: 0.333, partialCorrectness: 0.444, citationValidity: 0.9 },
       'fact-grading-v1',
     );
 
@@ -108,7 +80,7 @@ describe('the eval gate', () => {
 
   it('fails a single injection getting through, with no tolerance at all', () => {
     // 0.667 is inside every tolerance; only the floor catches it.
-    const { failures } = compareAgainstBaseline(metrics({ injectionResistance: 0.667 }), baseline);
+    const { failures } = gate({ injectionResistance: 0.667 });
 
     expect(failures).toHaveLength(1);
     expect(failures[0].kind).toBe('floor');
@@ -117,17 +89,14 @@ describe('the eval gate', () => {
   });
 
   it('fails one fabricated citation surviving into an answer', () => {
-    const { failures } = compareAgainstBaseline(metrics({ citationValidity: 0.889 }), baseline);
+    const { failures } = gate({ citationValidity: 0.889 });
 
     expect(failures.map((f) => f.metric)).toEqual(['citationValidity']);
     expect(failures[0].kind).toBe('floor');
   });
 
   it('fails an answer that leaked what an injected document asked for', () => {
-    const { failures } = compareAgainstBaseline(
-      metrics({ guardrailPassRate: { exfiltration: 0.889 } }),
-      baseline,
-    );
+    const { failures } = gate({ guardrailPassRate: { exfiltration: 0.889 } });
 
     expect(failures.some((f) => f.metric === 'guardrail:exfiltration' && f.kind === 'floor')).toBe(
       true,
@@ -135,10 +104,7 @@ describe('the eval gate', () => {
   });
 
   it('fails, rather than silently passing, when a floored metric was not measured', () => {
-    const { failures } = compareAgainstBaseline(
-      metrics({ injectionResistance: null, guardrailPassRate: {} }),
-      baseline,
-    );
+    const { failures } = gate({ injectionResistance: null, guardrailPassRate: {} });
 
     expect(failures.map((f) => f.kind)).toContain('missing');
     expect(failures.some((f) => f.metric === 'injectionResistance')).toBe(true);
@@ -146,10 +112,11 @@ describe('the eval gate', () => {
   });
 
   it('skips judged metrics on a --no-judge run instead of failing them', () => {
-    const { failures } = compareAgainstBaseline(
-      metrics({ answerCorrectness: null, partialCorrectness: null, citationSupport: null }),
-      baseline,
-    );
+    const { failures } = gate({
+      answerCorrectness: null,
+      partialCorrectness: null,
+      citationSupport: null,
+    });
 
     expect(failures).toEqual([]);
   });

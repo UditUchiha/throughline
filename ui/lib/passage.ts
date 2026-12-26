@@ -93,7 +93,9 @@ function contentWords(text: string): Set<string> {
 
 /** The answer's sentences that carry this marker, with every marker removed. */
 export function claimsFor(answerText: string, marker: number): string[] {
-  return splitSentences(answerText.replace(/\n+/g, ' '))
+  // "Shipped. [1] Next" cites the first sentence, so the marker goes inside its full stop.
+  const inside = answerText.replace(/([.!?])((?:\s*\[\d+\])+)/g, '$2$1');
+  return splitSentences(inside.replace(/\n+/g, ' '))
     .filter((sentence) => sentence.includes(`[${marker}]`))
     .map((sentence) => sentence.replace(/\s*\[\d+\]/g, '').trim());
 }

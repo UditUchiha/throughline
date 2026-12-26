@@ -38,6 +38,9 @@ function applyEnvironment(options: EvalOptions): void {
   process.env.DEMO_MODE = options.connectors ? 'true' : 'false';
   if (!options.connectors) process.env.MCP_SERVERS = '[]';
 
+  // Off, as on the public deployment: a fact kept from one question could answer the next.
+  process.env.LONG_TERM_MEMORY = 'false';
+
   if (!options.trace) process.env.LANGSMITH_TRACING = 'false';
 }
 
@@ -58,6 +61,7 @@ function verifyEnvironment(config: AppConfigService, options: EvalOptions): void
   if (!options.connectors && config.mcpServers.length > 0) {
     mismatches.push(`${config.mcpServers.length} MCP server(s) configured with connectors off`);
   }
+  if (config.longTermMemory) mismatches.push('LONG_TERM_MEMORY is on, expected off');
 
   if (mismatches.length > 0) {
     const detail = mismatches.map((line) => `  - ${line}`).join('\n');
@@ -71,7 +75,7 @@ function verifyEnvironment(config: AppConfigService, options: EvalOptions): void
 }
 
 /**
- * Eval runs write traces, checkpoints and memory facts; a copy keeps them out of
+ * Eval runs write traces and checkpoints; a copy keeps them out of
  * the developer's database without re-embedding the corpus. `.backup()` rather
  * than a file copy because WAL mode can leave committed pages in `-wal`.
  */

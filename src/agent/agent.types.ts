@@ -10,8 +10,6 @@ export interface SubQuestion {
   text: string;
   tool: string;
   status: SubQuestionStatus;
-  /** Absent = independent. */
-  dependsOn?: string[];
   /** 0 for the initial plan; incremented for each reflect-driven follow-up. */
   hop: number;
   error?: string;
@@ -27,8 +25,8 @@ export interface Evidence {
   source: CorpusSource | null;
   title: string;
   text: string;
-  /** Raw sqlite-vec distance: lower is more similar, and not a 0–1 score. */
-  distance: number;
+  /** Raw sqlite-vec distance: lower is more similar, and not a 0–1 score. `null` from a connector. */
+  distance: number | null;
   /** Id of the sub-question whose tool call produced this. */
   retrievedBy: string;
   tool: string;

@@ -2,7 +2,7 @@ import type { AgentTool } from './agent-tool';
 import { ToolRegistry } from './tool-registry';
 
 function tool(name: string): AgentTool {
-  return { name, description: `${name} tool`, inputSchema: {}, execute: () => Promise.resolve([]) };
+  return { name, description: `${name} tool`, execute: () => Promise.resolve([]) };
 }
 
 describe('ToolRegistry', () => {

@@ -105,7 +105,7 @@ jobs:
         run: docker rm -f throughline-ci
 
   ui:
-    name: UI — lint, typecheck, test
+    name: UI — lint, typecheck, test, build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -127,3 +127,5 @@ jobs:
 
       # Replays fixtures/runs/*.json through the reducer, catching drift in ui/lib/agent-events.ts.
       - run: pnpm test
+
+      - run: pnpm build

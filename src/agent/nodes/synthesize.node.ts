@@ -5,7 +5,12 @@ import { LLM_SERVICE } from '../../ai/llm/llm.constants';
 import type { LlmService } from '../../ai/llm/llm.types';
 import type { AgentAnswer, Evidence, MemoryRef, SessionTurn } from '../agent.types';
 import { createEmitter, getRunContext, recordUsage } from '../agent-run-context';
-import { renderEvidenceBlock, resolveCitations, stripUnresolvedMarkers } from '../citations';
+import {
+  renderEvidenceBlock,
+  resolveCitations,
+  splitGroupedMarkers,
+  stripUnresolvedMarkers,
+} from '../citations';
 import { renderMemoryBlock } from '../memory-context';
 import type { AgentEvent } from '../events';
 import type { AgentState, AgentStateUpdate } from '../state';
@@ -15,7 +20,7 @@ import { BREADTH_QUERY_ID } from './plan.node';
 // Beyond this the weakest passages crowd out the strongest in a free-tier context window.
 const MAX_EVIDENCE_FOR_SYNTHESIS = 20;
 
-const RESPONSE_SCHEMA: Record<string, unknown> = {
+export const SYNTHESIS_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
     answer: { type: 'string' },
@@ -28,40 +33,15 @@ const RESPONSE_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 };
 
-// A non-string answer is treated like a missing one (abstain); `resolveCitations` needs a string.
 const synthesisResponseSchema = z.object({
   answer: z.string().optional(),
   abstained: z.boolean().optional(),
 });
 
-const ABSTENTION_TEXT = 'I could not find this in the available sources.';
+export const ABSTENTION_TEXT = 'I could not find this in the available sources.';
 
-/**
- * Produces the final cited answer. The model cites numbered passages `[n]` and
- * never sees an `evidenceId`, so an out-of-range marker is caught here.
- */
-@Injectable()
-export class SynthesizeNode {
-  private readonly logger = new Logger(SynthesizeNode.name);
-
-  constructor(@Inject(LLM_SERVICE) private readonly llm: LlmService) {}
-
-  async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
-
-    const evidence = this.selectEvidence(state);
-
-    if (evidence.length === 0) {
-      return this.finish(state, config, emit, events, {
-        text: ABSTENTION_TEXT,
-        citations: [],
-        abstained: true,
-      });
-    }
-
-    const { text: evidenceBlock, ordering } = renderEvidenceBlock(evidence);
-
-    const system = `You answer questions using only the numbered passages provided.
+/** Shared with the eval control: a weaker prompt there would flatter the agent. */
+export const SYNTHESIS_SYSTEM = `You answer questions using only the numbered passages provided.
 
 Rules:
 - End each factual sentence with citation markers for the passages that directly support it,
@@ -88,29 +68,61 @@ Rules:
   replaced.
 Reply with JSON only.`;
 
-    const prompt = this.renderUser(state, evidenceBlock);
-    let parsed = await this.compose(prompt, system, config);
-    // The model sometimes answers well and forgets every marker, which leaves nothing to check.
-    if (parsed?.answer && !parsed.abstained && !this.cites(parsed.answer, ordering)) {
-      this.logger.warn('Answer cited no passage; asking once more.');
-      const retry = await this.compose(
-        `${prompt}\n\nEnd every factual sentence with the number of the passage that supports it, like [1].`,
-        system,
-        config,
-      ).catch(() => null);
-      if (retry?.answer && (retry.abstained || this.cites(retry.answer, ordering))) parsed = retry;
-    }
-    if (!parsed?.answer) {
-      this.logger.warn('Unparseable synthesis response');
-      return this.finish(state, config, emit, events, {
+/** Null when the reply is not JSON, or neither answers nor abstains. */
+export function parseSynthesis(reply: string): { answer: string; abstained: boolean } | null {
+  const parsed = parseJsonObject(reply, synthesisResponseSchema);
+  if (parsed?.abstained) return { answer: ABSTENTION_TEXT, abstained: true };
+  return parsed?.answer ? { answer: splitGroupedMarkers(parsed.answer), abstained: false } : null;
+}
+
+/**
+ * Produces the final cited answer. The model cites numbered passages `[n]` and
+ * never sees an `evidenceId`, so an out-of-range marker is caught here.
+ */
+@Injectable()
+export class SynthesizeNode {
+  private readonly logger = new Logger(SynthesizeNode.name);
+
+  constructor(@Inject(LLM_SERVICE) private readonly llm: LlmService) {}
+
+  async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
+    const emit = createEmitter(config);
+
+    const evidence = this.selectEvidence(state);
+
+    if (evidence.length === 0) {
+      // "Not in the sources" would be a claim no search has checked.
+      if (state.subQuestions.length > 0 && state.subQuestions.every((sq) => sq.status === 'failed'))
+        throw new Error('Every search failed, so there was nothing to answer from.');
+
+      return this.finish(state, config, emit, {
         text: ABSTENTION_TEXT,
         citations: [],
         abstained: true,
       });
     }
 
-    const abstained = parsed.abstained === true;
-    const rawAnswer = abstained ? ABSTENTION_TEXT : parsed.answer;
+    const { text: evidenceBlock, ordering } = renderEvidenceBlock(evidence);
+
+    const prompt = this.renderUser(state, evidenceBlock);
+    let reply = await this.compose(prompt, config);
+    // The model sometimes breaks the JSON, or answers well and forgets every marker.
+    if (!reply || !this.isCited(reply, ordering)) {
+      this.logger.warn(
+        `${reply ? 'Answer cited no passage' : 'Unusable reply'}; asking once more.`,
+      );
+      const retry = await this.compose(
+        `${prompt}\n\nEnd every factual sentence with the number of the passage that supports it, like [1].`,
+        config,
+      ).catch((error: unknown) => {
+        if (!reply) throw error;
+        return null;
+      });
+      if (retry && (!reply || this.isCited(retry, ordering))) reply = retry;
+    }
+    if (!reply) throw new Error('The model did not return a usable answer.');
+
+    const { answer: rawAnswer, abstained } = reply;
     const { citations, unresolved } = resolveCitations(rawAnswer, ordering);
     if (unresolved.length > 0) {
       this.logger.warn(`Synthesis cited non-existent evidence markers: ${unresolved.join(', ')}`);
@@ -121,26 +133,26 @@ Reply with JSON only.`;
     // One delta for the whole answer; real streaming would need `LlmService.chatStream`.
     emit({ type: 'token_delta', text });
 
-    return this.finish(state, config, emit, events, {
+    return this.finish(state, config, emit, {
       text,
       citations,
       abstained,
     });
   }
 
-  private async compose(prompt: string, system: string, config: LangGraphRunnableConfig) {
+  private async compose(prompt: string, config: LangGraphRunnableConfig) {
     const result = await this.llm.chat([{ role: 'user', content: prompt }], {
-      system,
+      system: SYNTHESIS_SYSTEM,
       tier: 'default',
-      jsonSchema: RESPONSE_SCHEMA,
+      jsonSchema: SYNTHESIS_SCHEMA,
       signal: getRunContext(config).signal,
     });
     recordUsage(config, result);
-    return parseJsonObject(result.text, synthesisResponseSchema);
+    return parseSynthesis(result.text);
   }
 
-  private cites(answer: string, ordering: string[]): boolean {
-    return resolveCitations(answer, ordering).citations.length > 0;
+  private isCited(reply: { answer: string; abstained: boolean }, ordering: string[]): boolean {
+    return reply.abstained || resolveCitations(reply.answer, ordering).citations.length > 0;
   }
 
   /**
@@ -151,7 +163,6 @@ Reply with JSON only.`;
     state: AgentState,
     config: LangGraphRunnableConfig,
     emit: (event: AgentEvent) => void,
-    events: AgentEvent[],
     answer: AgentAnswer,
   ): AgentStateUpdate {
     const { runId } = getRunContext(config);
@@ -172,7 +183,7 @@ Reply with JSON only.`;
     };
     emit({ type: 'memory_written', refs: [ref] });
 
-    return { answer, turns: [turn], events };
+    return { answer, turns: [turn] };
   }
 
   // Memory stays outside the numbered passages, so a remembered fact can never be cited.

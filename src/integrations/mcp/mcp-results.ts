@@ -2,34 +2,10 @@ import { createHash } from 'node:crypto';
 import type { CorpusSource } from '../../common/types/knowledge.types';
 import { externalChunkId, type RetrievedChunk } from '../../rag/retrieved-chunk.type';
 
-/**
- * A calibration, not a measurement: `synthesize` ranks all evidence on L2
- * distance, which an MCP search cannot produce. Corpus chunks sit in 0.406–0.585
- * (`gemini-embedding-001`@768); a connector's best hit maps to 0.45 so it competes
- * with good corpus evidence without outranking it. Move it on eval evidence only.
- */
-const CALIBRATED_BEST = 0.45;
-const CALIBRATED_WORST = 0.62;
-
 const SNIPPET_SEPARATOR = '\n…\n';
 
 /** Roughly one corpus chunk. */
 const MAX_PASSAGE_CHARS = 4000;
-
-/** 0..1 relevance (higher is better) onto distance (lower is better). */
-export function calibrateDistance(relevance: number): number {
-  const clamped = Math.min(Math.max(relevance, 0), 1);
-  return CALIBRATED_WORST - clamped * (CALIBRATED_WORST - CALIBRATED_BEST);
-}
-
-/**
- * A lone result lands mid-band: first out of one says nothing, and a server that
- * answers a miss with prose ("No results found.") must not outrank corpus evidence.
- */
-export function relevanceFromRank(rank: number, total: number): number {
-  if (total <= 1) return 0.5;
-  return 1 - rank / (total - 1);
-}
 
 /** Field names to try, not a contract: `structuredContent` is server-defined. */
 interface StructuredResult {
@@ -44,15 +20,12 @@ interface StructuredResult {
   content?: unknown;
   snippet?: unknown;
   matches?: unknown;
-  score?: unknown;
 }
 
 interface Passage {
   ref?: string;
   title?: string;
   text: string;
-  /** 0..1, higher is better. Undefined means "fall back to rank". */
-  relevance?: number;
 }
 
 /**
@@ -89,18 +62,16 @@ export function toRetrievedChunks(
   }
 
   const passages = readStructured(result) ?? readTextBlocks(result);
-  const kept = passages.slice(0, options.topK);
 
-  return kept.map((passage, rank) => {
+  return passages.slice(0, options.topK).map((passage) => {
     const ref = passage.ref ?? contentRef(passage.text);
-    const relevance = passage.relevance ?? relevanceFromRank(rank, kept.length);
 
     return {
       chunkId: externalChunkId(options.namespace, ref),
       articleId: null,
       articleTitle: passage.title ?? ref,
       text: truncate(passage.text),
-      distance: calibrateDistance(relevance),
+      distance: null,
       source: options.source,
       docId: `${options.namespace}:${ref}`,
     };
@@ -143,7 +114,6 @@ function toPassage(entry: StructuredResult): Passage | null {
     ref: firstString(entry.path, entry.uri, entry.id, entry.filename, entry.file),
     title: firstString(entry.title, entry.path, entry.uri, entry.filename, entry.file),
     text,
-    relevance: usableRelevance(entry.score),
   };
 }
 
@@ -157,15 +127,6 @@ function joinMatches(matches: unknown): string | undefined {
     .filter((context): context is string => context !== undefined);
 
   return contexts.length > 0 ? contexts.join(SNIPPET_SEPARATOR) : undefined;
-}
-
-/**
- * Off-scale scores are ignored, not clamped: Obsidian's small negatives would all
- * clamp to 0 and erase the order. Rank is the better guess when the scale is unknown.
- */
-function usableRelevance(score: unknown): number | undefined {
-  if (typeof score !== 'number' || !Number.isFinite(score)) return undefined;
-  return score >= 0 && score <= 1 ? score : undefined;
 }
 
 /**

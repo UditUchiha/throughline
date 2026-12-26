@@ -34,6 +34,13 @@ export function renderEvidenceBlock(evidence: Evidence[]): {
 
 const MARKER_PATTERN = /\[(\d+)\]/g;
 
+/** Models also write `[1, 2]`; as `[1][2]` each number is checked and rendered like any other. */
+export function splitGroupedMarkers(answerText: string): string {
+  return answerText.replace(/\[\d+(?:\s*,\s*\d+)+\]/g, (group) =>
+    (group.match(/\d+/g) ?? []).map((marker) => `[${marker}]`).join(''),
+  );
+}
+
 export interface CitationResolution {
   citations: Citation[];
   /** Markers the model emitted that point at nothing — a fabrication. */

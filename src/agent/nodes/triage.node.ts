@@ -50,7 +50,7 @@ export class TriageNode {
   ) {}
 
   async run(state: AgentState, config: LangGraphRunnableConfig): Promise<AgentStateUpdate> {
-    const { emit, events } = createEmitter(config);
+    const emit = createEmitter(config);
     const { signal } = getRunContext(config);
 
     const result = await this.llm.chat([{ role: 'user', content: state.question }], {
@@ -86,6 +86,6 @@ export class TriageNode {
           ]
         : [];
 
-    return { complexity, subQuestions, events };
+    return { complexity, subQuestions };
   }
 }

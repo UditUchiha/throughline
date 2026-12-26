@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EnvConfig, McpServerConfig } from './env.schema';
 
-export type LlmProvider = 'gemini' | 'groq' | 'openrouter' | 'ollama';
+export type LlmProvider = 'gemini' | 'groq' | 'openrouter' | 'ollama' | 'openai';
 export type EmbeddingProviderType = 'gemini' | 'ollama' | 'precomputed';
 
 @Injectable()
@@ -21,6 +21,10 @@ export class AppConfigService {
 
   get llmApiKey(): string | undefined {
     return this.configService.get('LLM_API_KEY', { infer: true });
+  }
+
+  get openaiBaseUrl(): string {
+    return this.configService.get('OPENAI_BASE_URL', { infer: true });
   }
 
   get llmModelFast(): string | undefined {
@@ -56,12 +60,13 @@ export class AppConfigService {
     // Ollama is local and unauthenticated; the SDK still wants a non-empty string.
     if (provider === 'ollama') return ['ollama'];
 
-    const own =
-      provider === 'gemini'
-        ? this.configService.get('GEMINI_API_KEY', { infer: true })
-        : provider === 'groq'
-          ? this.configService.get('GROQ_API_KEY', { infer: true })
-          : this.configService.get('OPENROUTER_API_KEY', { infer: true });
+    const variable = {
+      gemini: 'GEMINI_API_KEY',
+      groq: 'GROQ_API_KEY',
+      openrouter: 'OPENROUTER_API_KEY',
+      openai: 'OPENAI_API_KEY',
+    } as const;
+    const own = this.configService.get(variable[provider], { infer: true });
 
     const raw = own || (provider === this.llmProvider ? this.llmApiKey : undefined);
     return splitKeys(raw);
@@ -117,10 +122,6 @@ export class AppConfigService {
     return this.configService.get('OLLAMA_URL', { infer: true });
   }
 
-  get chatModel(): string {
-    return this.configService.get('CHAT_MODEL', { infer: true });
-  }
-
   // --- Paths ---
 
   get databasePath(): string {
@@ -157,10 +158,6 @@ export class AppConfigService {
 
   get chunkOverlap(): number {
     return this.configService.get('CHUNK_OVERLAP', { infer: true });
-  }
-
-  get retrievalDistanceThreshold(): number {
-    return this.configService.get('RETRIEVAL_DISTANCE_THRESHOLD', { infer: true });
   }
 
   // --- Agent ---

@@ -23,6 +23,8 @@ interface Harness {
   deletedChunkIds: number[];
   insertedChunks: NewChunk[];
   meta: Map<string, string>;
+  embeddings: EmbeddingProvider;
+  chunksByArticle: Map<number, Chunk[]>;
 }
 
 function build(options: { indexed?: IndexState[]; articles?: Article[] } = {}): Harness {
@@ -117,7 +119,17 @@ function build(options: { indexed?: IndexState[]; articles?: Article[] } = {}): 
     indexStateRepository,
   );
 
-  return { service, embedCalls, state, deletedArticleIds, deletedChunkIds, insertedChunks, meta };
+  return {
+    service,
+    embedCalls,
+    state,
+    deletedArticleIds,
+    deletedChunkIds,
+    insertedChunks,
+    meta,
+    embeddings,
+    chunksByArticle,
+  };
 }
 
 function onDisk(articles: LoadedArticle[]): void {
@@ -150,6 +162,31 @@ describe('IndexingService.reindexAll', () => {
     expect(summary.skipped).toEqual(['mail/a.md']);
     expect(summary.indexed).toEqual([]);
     expect(embedCalls).toEqual([]);
+  });
+
+  it('keeps the old version searchable when embedding the new one fails', async () => {
+    onDisk([doc('mail/a.md')]);
+    const { service, embeddings, chunksByArticle, deletedChunkIds } = build();
+    await service.reindexAll();
+    const [before] = [...chunksByArticle.values()];
+
+    onDisk([doc('mail/a.md', 'new body', 'sum-2')]);
+    embeddings.embed = () => Promise.reject(new Error('quota'));
+
+    await expect(service.reindexAll()).rejects.toThrow('quota');
+    expect(deletedChunkIds).toEqual([]);
+    expect([...chunksByArticle.values()]).toEqual([before]);
+  });
+
+  it('records the embedding identity even when the build stops half way', async () => {
+    onDisk([doc('mail/a.md'), doc('mail/b.md')]);
+    const { service, embeddings, meta } = build();
+    let calls = 0;
+    embeddings.embed = (texts) =>
+      ++calls === 2 ? Promise.reject(new Error('quota')) : Promise.resolve(texts.map(() => [0.1]));
+
+    await expect(service.reindexAll()).rejects.toThrow('quota');
+    expect(meta.get('embedding_identity')).toBe('gemini/gemini-embedding-001:768');
   });
 
   it('re-indexes when the checksum changed, clearing the old vectors first', async () => {
@@ -242,6 +279,17 @@ describe('IndexingService — the empty-corpus guard', () => {
 
     await expect(service.reindexAll()).rejects.toThrow(/Refusing to reindex/);
     expect(deletedArticleIds).toEqual([]);
+  });
+
+  it('refuses a corpus that shares no document with the index', async () => {
+    // DATABASE_PATH pointed at another corpus's index, with KNOWLEDGE_PATH left at its default.
+    onDisk([doc('mail/ours.md')]);
+    const { service, state } = build({
+      indexed: [{ path: 'chat/theirs.md', lastIndexed: '2026-01-01', checksum: 'sum-1' }],
+    });
+
+    await expect(service.reindexAll()).rejects.toThrow(/DATABASE_PATH/);
+    expect([...state.keys()]).toEqual(['chat/theirs.md']);
   });
 
   it('names the path and the number of documents at risk', async () => {

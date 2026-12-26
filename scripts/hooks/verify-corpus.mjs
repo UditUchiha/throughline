@@ -2,7 +2,8 @@
  * PostToolUse hook: runs `corpus:generate --verify-only` after a corpus edit. A document
  * that drops its assigned fact corrupts the eval scores without failing any test.
  *
- * corpus-generate.ts exits 0 on failed verification, so the verdict comes from the report.
+ * corpus-generate.ts exits 1 on an invalid ledger and 2 on a document that failed; the
+ * report names those documents.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -47,8 +48,8 @@ if (run.error || run.status === null) {
   process.exit(0);
 }
 
-// Non-zero means ledger validation failed (e.g. a dangling fact id).
-if (run.status !== 0) {
+// Ledger validation failed (e.g. a dangling fact id), so no report was written.
+if (run.status !== 0 && run.status !== 2) {
   console.error(
     `Corpus ledger validation failed after editing ${path}:\n\n${run.stdout ?? ''}${run.stderr ?? ''}`,
   );

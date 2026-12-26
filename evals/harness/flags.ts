@@ -1,6 +1,5 @@
 /**
- * Flag parsing for `compare.ts`, `sweep.ts` and `judge-agreement.ts`: a flag
- * without `=` or with a malformed value is an error, never a fallback to the
+ * Flag parsing for `compare.ts` and `judge-agreement.ts`: a flag without `=` or with a malformed value is an error, never a fallback to the
  * default. `pnpm eval` has its own parser because it rejects unknown flags.
  */
 

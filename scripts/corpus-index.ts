@@ -6,8 +6,9 @@
  * Runs through ts-node, not from `dist/`: adding `scripts/` to `tsconfig.build.json`
  * moves the inferred `rootDir` and emits `dist/src/main.js`.
  *
- * Always builds a fresh file. A dev database also holds traces and checkpoints, and
- * an image built from it would ship them.
+ * Builds a fresh file unless `--resume` is passed, which keeps what an earlier run finished
+ * (a large corpus outlasts one day of free embedding quota). A dev database also holds
+ * traces and checkpoints, and an image built from it would ship them.
  *
  * Usage:
  *   pnpm corpus:index                                  # → $DATABASE_PATH
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
   // Read directly: the file must be gone before DatabaseModule opens it, which is
   // before AppConfigService can be asked. Reading is safe; assigning is not.
   const target = resolve(process.env.DATABASE_PATH ?? DEFAULT_DATABASE_PATH);
-  removeExisting(target);
+  if (!process.argv.includes('--resume')) removeExisting(target);
 
   const app = await NestFactory.createApplicationContext(KnowledgeModule, {
     logger: ['log', 'warn', 'error'],
@@ -52,7 +53,7 @@ async function main(): Promise<void> {
     const summary = await indexing.reindexAll();
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
 
-    if (summary.indexed.length === 0) {
+    if (summary.indexed.length + summary.skipped.length === 0) {
       throw new Error(
         `Indexed nothing. "${config.knowledgePath}" has no documents, so the image would ` +
           `ship an empty index and every question would abstain.`,

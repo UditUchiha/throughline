@@ -67,15 +67,12 @@ function state(answer: AgentAnswer | null, overrides: Partial<AgentState> = {}):
   return {
     question: 'Who approved the new Helios launch date?',
     askedQuestion: 'Who approved it?',
-    sessionId: 'session-1',
-    runId: 'run-1',
     complexity: 'simple',
     subQuestions: [],
     evidence: [],
     memoryUsed: [],
     hops: 1,
     answer,
-    events: [],
     turns: [],
     ...overrides,
   };

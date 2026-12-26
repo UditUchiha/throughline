@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { currentActivity, formatSeconds, processSummary } from '@/lib/narrate';
 import { citedEvidence, claimsFor, formatIsoDate } from '@/lib/passage';
 import type { RunView } from '@/lib/run-state';
@@ -9,12 +10,14 @@ import { Steps } from './Steps';
 
 export function Result({
   view,
-  elapsedMs,
   onNewConversation,
+  timing,
 }: {
   view: RunView;
-  elapsedMs: number;
-  onNewConversation: () => void;
+  /** Absent for a past answer, which has no conversation to go on with. */
+  onNewConversation?: () => void;
+  /** Set for a past answer; sits under it, beside the sources. */
+  timing?: ReactNode;
 }) {
   const streaming = view.status === 'streaming';
   const text = view.answer?.text ?? view.streamedText;
@@ -67,15 +70,17 @@ export function Result({
         )}
       </header>
 
+      {/* Stays mounted when the run ends, or a screen reader never hears that it did. */}
+      <p role="status" className="sr-only">
+        {streaming ? currentActivity(view) : view.status === 'finished' ? 'Answer ready' : ''}
+      </p>
+
       <section aria-label="How it answered" className="mt-6 max-w-[62ch]">
         {streaming ? (
           <>
-            <p className="text-graphite">
-              <span className="working mr-2 text-annotation" aria-hidden="true">
-                ●
-              </span>
-              <span aria-live="polite">{currentActivity(view)}…</span>{' '}
-              <span aria-hidden="true">{formatSeconds(elapsedMs)}</span>
+            <p className="text-graphite" aria-hidden="true">
+              <span className="working mr-2 text-annotation">●</span>
+              {currentActivity(view)}… <Elapsed since={view.startedAtMs ?? 0} />
             </p>
             <div className="mt-5">
               <Steps view={view} />
@@ -97,9 +102,13 @@ export function Result({
         )}
       </section>
 
-      {text && (
+      {text ? (
         <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,62ch)_minmax(0,1fr)] lg:gap-16">
-          <section aria-label="Answer" className="lg:sticky lg:top-8 lg:self-start">
+          <section
+            aria-label="Answer"
+            // With the timing under it, the column is too tall to pin without hiding its end.
+            className={timing ? 'min-w-0' : 'lg:sticky lg:top-8 lg:self-start'}
+          >
             <AnswerText text={text} labels={labels} onFollow={follow} />
             {view.answer?.abstained && (
               <p className="mt-4 text-graphite">
@@ -109,15 +118,26 @@ export function Result({
             {!streaming && (
               <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
                 <CopyAnswer text={text} />
-                <button
-                  type="button"
-                  onClick={onNewConversation}
-                  className="text-annotation underline-offset-4 hover:underline"
-                >
-                  Start a new conversation
-                </button>
+                {onNewConversation && !view.replay && view.status === 'finished' && (
+                  <Link
+                    href={`/history/${view.runId}`}
+                    className="text-annotation underline-offset-4 hover:underline"
+                  >
+                    See how long each step took
+                  </Link>
+                )}
+                {onNewConversation && (
+                  <button
+                    type="button"
+                    onClick={onNewConversation}
+                    className="text-annotation underline-offset-4 hover:underline"
+                  >
+                    Start a new conversation
+                  </button>
+                )}
               </div>
             )}
+            {timing}
           </section>
 
           {(cited.length > 0 || uncited.length > 0) && (
@@ -154,9 +174,21 @@ export function Result({
             </aside>
           )}
         </div>
+      ) : (
+        timing
       )}
     </article>
   );
+}
+
+/** Its own component, so each tick re-renders this number and not every reader of the run. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{formatSeconds(Math.max(now - since, 0))}</>;
 }
 
 const MARKER_RUN = /((?:\s*\[\d+\])+)/g;
@@ -176,7 +208,7 @@ function AnswerText({
   return (
     <div className="space-y-5 font-serif text-xl leading-[1.65] text-ink">
       {paragraphs.map((paragraph, p) => (
-        <p key={p}>
+        <p key={p} className="whitespace-pre-line">
           {(() => {
             const parts = paragraph.split(MARKER_RUN);
             return parts.map((part, index) => {

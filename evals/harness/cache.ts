@@ -22,7 +22,6 @@ export interface RunFingerprint {
   topK: number;
   maxHops: number;
   connectors: boolean;
-  memory: 'reset' | 'accumulate';
   /** The registered tool menu, which is what the planner actually sees. */
   tools: string[];
   /**

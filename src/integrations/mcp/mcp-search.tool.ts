@@ -23,19 +23,6 @@ export interface McpToolBinding {
   timeoutMs: number;
 }
 
-/** Same as the corpus tools': the planner writes a question, never the remote tool's arguments. */
-const INPUT_SCHEMA: Record<string, unknown> = {
-  type: 'object',
-  properties: {
-    query: {
-      type: 'string',
-      description: 'Natural-language search query, phrased as the information being sought.',
-    },
-  },
-  required: ['query'],
-  additionalProperties: false,
-};
-
 /**
  * Built by `McpHostService`, not Nest, because tools are known only after discovery.
  * Only a query and a result cap go out, so retrieved text can never become an MCP argument.
@@ -43,7 +30,6 @@ const INPUT_SCHEMA: Record<string, unknown> = {
 export class McpSearchTool implements AgentTool {
   readonly name: string;
   readonly description: string;
-  readonly inputSchema = INPUT_SCHEMA;
 
   private readonly logger = new Logger(McpSearchTool.name);
 

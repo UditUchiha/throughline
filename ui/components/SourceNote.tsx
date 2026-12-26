@@ -45,7 +45,8 @@ export function SourceNote({
 
   useEffect(() => {
     if (flash === null) return;
-    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ref.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
   }, [flash]);
 
   // The excerpt runs from one unit before the first supporting unit to one after the

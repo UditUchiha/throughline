@@ -50,12 +50,11 @@ export function formatTokens(count: number | null | undefined): string {
   return count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
 }
 
-export function formatCost(costUsd: number | null): string {
-  // Null means some call was unpriced; that is not the same as "$0.00".
-  return costUsd === null ? 'not priced' : `$${costUsd.toFixed(4)}`;
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** What `ConnectionBanner` is telling the visitor, and why. */
+/** What `ConnectionNotice` is telling the visitor, and why. */
 export type ConnectionCause = 'local-dev' | 'rate-limited' | 'no-response' | 'api-error';
 
 /**

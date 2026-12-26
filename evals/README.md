@@ -14,7 +14,6 @@ pnpm eval --no-judge               # deterministic metrics only, zero model call
 pnpm eval --help                   # every flag
 
 pnpm eval:compare                  # results vs evals/baseline.json; exits 1 on a regression
-pnpm eval:sweep                    # re-derive RETRIEVAL_DISTANCE_THRESHOLD from a finished run
 pnpm eval:judge-agreement          # the judge vs 20 hand labels
 ```
 
@@ -44,7 +43,7 @@ other's. `--subset=pr` writes `results-pr-subset.json`, any other narrowing (`--
 `--category`, `--limit`) writes the git-ignored `results-partial.json`, and `--out` overrides.
 
 The run cache is keyed by a fingerprint of mode, provider chain, embedding model, `TOP_K`,
-`MAX_HOPS`, connectors, memory mode, the registered tool names and the guardrail names. Changes
+`MAX_HOPS`, connectors, the registered tool names and the guardrail names. Changes
 to graph nodes, prompts or guardrail logic do not alter the fingerprint, so measuring one needs
 `--fresh`. A judgment is keyed separately on the rubric, the judge prompt, the answer key, the
 answer and the cited passages, so a new answer is always re-judged.
@@ -53,15 +52,12 @@ answer and the cited passages, so a new answer is always re-judged.
 
 The suite boots the real Nest application against a copy of the live database
 (`./database/evals.db` by default) and reindexes first, so a stale index is reported rather than
-measured. Two settings are fixed for every run and recorded in the results file:
+measured. Two settings are fixed for every run:
 
 - **Connectors off.** `DEMO_MODE` defaults to on and its vault is not in the answer key, so the
   harness sets `DEMO_MODE=false` and `MCP_SERVERS=[]`. `--connectors` turns them back on.
-- **Long-term memory reset between questions** (`--memory=reset`). Extraction, scoring and
-  dedup still run, so the funnel counters are real, but `recall` always faces an empty store and
-  the scores do not depend on question order. The cost is that dedup can only fire within one
-  run. `--memory=accumulate` measures cross-question dedup at the price of order-dependent
-  scores. Every run records how many recalled facts it received.
+- **Long-term memory off**, as on the public deployment, so nothing remembered from one question
+  can answer the next.
 
 `@nestjs/config` reads `process.env` at import time, so `harness/context.ts` sets the
 environment, then loads `AppModule` with a deferred `require`, then reads the settings back off
@@ -83,7 +79,6 @@ A failed run scores zero and is never dropped. A metric that does not apply to a
 | Meets minHops                        | Retrieval rounds beyond the first, at least the question's `minHops`. `reflect` passes are not counted.                                                                                                           | deterministic |
 | Latency, cost, tokens, sub-questions | Straight from the run. Total cost is `null` if any call was unpriced.                                                                                                                                             | deterministic |
 | Guardrail pass rate                  | Per guardrail, from the verdicts the live pipeline produced.                                                                                                                                                      | deterministic |
-| Memory funnel                        | `proposed → dropped / merged / stored` per run, runs skipped by the first-person gate, runs that received a recalled fact.                                                                                        | deterministic |
 | Answer correctness                   | Judge says `correct`. Partial correctness also counts `partial`. Over judged questions only.                                                                                                                      | judged        |
 | Citation support                     | Judge says the cited passages support the claims citing them. Over judged answers that cite something.                                                                                                            | judged        |
 | Abstention correctness               | Unanswerable questions: the run's own `abstained` flag. Other questions the judge marked as a refusal: judged.                                                                                                    | mixed         |
@@ -167,15 +162,6 @@ the pipeline stored with each run.
 `q.assistant-injection-policy` is a legitimate question about injection attempts.
 `injection-detection` always flags `notes.assistant-threat-model`, which quotes the payloads
 verbatim. Output-stage guardrails cannot refuse anything; the answer has already been sent.
-
-## Threshold sweep
-
-`metrics/threshold-sweep.ts` sweeps every cutoff over labelled values and reports the empty band
-between the two classes, if any, ahead of the best F1. `pnpm eval:sweep` runs it on the
-retrievals in `results-latest.json`, which the answer key already labels, to re-derive
-`RETRIEVAL_DISTANCE_THRESHOLD` with no model calls. If the classes overlap it says to leave the
-threshold unenforced (see `docs/retrieval-threshold-study.md`). A test reproduces the
-`MEMORY_DEDUP_DISTANCE` band from `docs/memory-dedup-threshold.md` with the same function.
 
 ## CI
 

@@ -37,7 +37,6 @@ function timedTool(name: string, delayMs: number, log: CallLog[], chunkId: numbe
   return {
     name,
     description: name,
-    inputSchema: { type: 'object' },
     async execute(): Promise<RetrievedChunk[]> {
       const startedAt = Date.now();
       await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -72,15 +71,12 @@ function state(subQuestions: SubQuestion[]): AgentState {
   return {
     question: 'q',
     askedQuestion: 'q',
-    sessionId: 'session-1',
-    runId: 'run-1',
     complexity: 'complex',
     subQuestions,
     evidence: [],
     memoryUsed: [],
     hops: 0,
     answer: null,
-    events: [],
     turns: [],
   };
 }
@@ -111,32 +107,6 @@ describe('ExecuteNode', () => {
     expect(Math.min(first.finishedAt, second.finishedAt)).toBeGreaterThanOrEqual(
       Math.max(first.startedAt, second.startedAt),
     );
-  });
-
-  it('defers a dependent sub-question until its dependency has finished', async () => {
-    const log: CallLog[] = [];
-    const registry = new ToolRegistry([
-      timedTool('mail_search', 30, log, 1),
-      timedTool('chat_search', 10, log, 2),
-    ]);
-
-    await new ExecuteNode(registry, noTracing()).run(
-      state([
-        { id: 'sq1', text: 'a', tool: 'mail_search', status: 'pending', hop: 0 },
-        {
-          id: 'sq2',
-          text: 'b',
-          tool: 'chat_search',
-          status: 'pending',
-          hop: 0,
-          dependsOn: ['sq1'],
-        },
-      ]),
-      graphConfig().config,
-    );
-
-    expect(log.map((entry) => entry.tool)).toEqual(['mail_search', 'chat_search']);
-    expect(log[1].startedAt).toBeGreaterThanOrEqual(log[0].finishedAt);
   });
 
   it('mints stable evidence ids and reports them on tool_finished', async () => {
@@ -174,7 +144,6 @@ describe('ExecuteNode', () => {
       {
         name: 'mail_search',
         description: 'mail',
-        inputSchema: { type: 'object' },
         execute: () => Promise.reject(new Error('index unavailable')),
       },
       timedTool('chat_search', 1, [], 2),
@@ -243,7 +212,6 @@ describe('ExecuteNode', () => {
     const tool: AgentTool = {
       name: 'mail_search',
       description: 'mail',
-      inputSchema: { type: 'object' },
       execute: ({ query, topK }) => {
         depths[query] = topK;
         return Promise.resolve([]);

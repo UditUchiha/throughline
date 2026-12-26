@@ -1,11 +1,12 @@
 import type { SubQuestion } from '@/lib/agent-events';
 import { formatSeconds, searchedPlace } from '@/lib/narrate';
-import { formatCost, formatTokens } from '@/lib/presentation';
+import { formatTokens } from '@/lib/presentation';
 import type { RunView, ToolCall } from '@/lib/run-state';
 
 /** What the agent did, in the order it did it. */
 export function Steps({ view }: { view: RunView }) {
   const steps: React.ReactNode[] = [];
+  const running = view.status === 'streaming';
 
   if (view.resolvedQuestion) {
     steps.push(
@@ -16,7 +17,12 @@ export function Steps({ view }: { view: RunView }) {
     );
   }
 
-  const recalled = view.memory.filter((entry) => entry.direction === 'read');
+  // A session turn is this conversation; anything else was kept from an earlier one.
+  const read = view.memory.filter((entry) => entry.direction === 'read');
+  const recalled = read.filter((entry) => entry.kind !== 'session_turn');
+  if (read.length > recalled.length) {
+    steps.push(<>Looked back at the earlier questions in this conversation.</>);
+  }
   if (recalled.length > 0) {
     steps.push(
       <>
@@ -51,7 +57,7 @@ export function Steps({ view }: { view: RunView }) {
         {firstRound.length === 1
           ? 'Searched:'
           : `Ran ${firstRound.length} searches at the same time:`}
-        <Searches calls={firstRound} subQuestions={view.subQuestions} />
+        <Searches calls={firstRound} subQuestions={view.subQuestions} running={running} />
       </>,
     );
   }
@@ -62,10 +68,10 @@ export function Steps({ view }: { view: RunView }) {
       reflection.gapFound && round.length > 0 ? (
         <>
           Checked what was still missing and searched again:
-          <Searches calls={round} subQuestions={view.subQuestions} />
+          <Searches calls={round} subQuestions={view.subQuestions} running={running} />
         </>
       ) : (
-        <>Checked whether anything was still missing. Nothing was.</>
+        <>Moved on to writing the answer.</>
       ),
     );
   });
@@ -83,7 +89,7 @@ export function Steps({ view }: { view: RunView }) {
             view.usage
               ? `${formatTokens(view.usage.inputTokens)} tokens in, ${formatTokens(view.usage.outputTokens)} out`
               : null,
-            view.costUsd !== null ? `cost ${formatCost(view.costUsd)}` : null,
+            view.costUsd !== null ? `cost $${view.costUsd.toFixed(4)}` : null,
             view.latencyMs !== null ? formatSeconds(view.latencyMs) : null,
           ]
             .filter(Boolean)
@@ -93,8 +99,6 @@ export function Steps({ view }: { view: RunView }) {
     );
   }
 
-  // A session turn is this exchange, kept so a follow-up can refer back to it;
-  // anything else is a fact about the person asking, kept across conversations.
   const written = view.memory.filter((entry) => entry.direction === 'written');
   const facts = written.filter((entry) => entry.kind !== 'session_turn');
   if (written.length > facts.length) {
@@ -126,7 +130,15 @@ export function Steps({ view }: { view: RunView }) {
   );
 }
 
-function Searches({ calls, subQuestions }: { calls: ToolCall[]; subQuestions: SubQuestion[] }) {
+function Searches({
+  calls,
+  subQuestions,
+  running,
+}: {
+  calls: ToolCall[];
+  subQuestions: SubQuestion[];
+  running: boolean;
+}) {
   return (
     <ul className="mt-2 space-y-2">
       {calls.map((call) => {
@@ -139,8 +151,10 @@ function Searches({ calls, subQuestions }: { calls: ToolCall[]; subQuestions: Su
               {', '}
               {call.error
                 ? `failed: ${call.error}`
-                : call.finishedAtMs === null
-                  ? 'searching…'
+                : call.latencyMs === null
+                  ? running
+                    ? 'searching…'
+                    : 'did not finish'
                   : `${call.evidenceIds.length} ${call.evidenceIds.length === 1 ? 'passage' : 'passages'}, ${formatSeconds(call.latencyMs)}`}
             </span>
           </li>

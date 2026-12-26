@@ -7,7 +7,6 @@ import type {
   SessionTurn,
   SubQuestion,
 } from './agent.types';
-import type { AgentEvent } from './events';
 
 // Kept small: the saver serialises the whole channel on every superstep of a run.
 const MAX_SESSION_TURNS = 8;
@@ -59,8 +58,6 @@ export const AgentStateAnnotation = Annotation.Root({
   question: Annotation<string>,
   /** As typed; recorded on the turn. */
   askedQuestion: Annotation<string>,
-  sessionId: Annotation<string>,
-  runId: Annotation<string>,
 
   complexity: Annotation<Complexity, Complexity | null>(
     perTurn<Complexity>(replace, () => 'complex'),
@@ -81,8 +78,6 @@ export const AgentStateAnnotation = Annotation.Root({
     perTurn<AgentAnswer | null>(replace, () => null),
   ),
 
-  events: Annotation<AgentEvent[], AgentEvent[] | null>(perTurn(append, () => [])),
-
   /** The session's conversation, oldest first: the one channel that outlives a turn. */
   turns: Annotation<SessionTurn[], SessionTurn[]>({
     reducer: (current, update) => [...current, ...update].slice(-MAX_SESSION_TURNS),
@@ -102,5 +97,4 @@ export const NEW_TURN_RESET = {
   memoryUsed: null,
   hops: null,
   answer: null,
-  events: null,
 } as const satisfies Partial<AgentStateUpdate>;

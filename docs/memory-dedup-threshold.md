@@ -5,7 +5,7 @@ already stored: at or below a distance threshold the candidate is treated as a *
 and merged into the existing fact (bumping `access_count`) instead of inserted.
 
 That threshold is a number someone has to choose, and choosing it by feel is how
-`RETRIEVAL_DISTANCE_THRESHOLD` ended up documented as "not currently enforced" — see
+a retrieval cutoff ended up configured but never enforced — see
 [`retrieval-threshold-study.md`](./retrieval-threshold-study.md), whose conclusion is that a
 distance cutoff **is not portable across embedding models**. So this one was measured.
 

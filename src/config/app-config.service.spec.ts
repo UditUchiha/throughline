@@ -59,6 +59,13 @@ describe('AppConfigService key resolution', () => {
       expect(config.llmApiKeysFor('gemini')).toEqual(['own-a']);
     });
 
+    it('reads each remaining provider from its own variable', () => {
+      const config = configWith({ OPENROUTER_API_KEY: 'router', OPENAI_API_KEY: 'open' });
+
+      expect(config.llmApiKeysFor('openrouter')).toEqual(['router']);
+      expect(config.llmApiKeysFor('openai')).toEqual(['open']);
+    });
+
     it('gives ollama a placeholder, since it is local and unauthenticated', () => {
       const config = configWith({ LLM_PROVIDER: 'gemini', GEMINI_API_KEY: 'key-a' });
 

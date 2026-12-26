@@ -37,24 +37,10 @@ function isAgentRunContext(value: unknown): value is AgentRunContext {
   return typeof candidate.runId === 'string' && typeof candidate.sink === 'function';
 }
 
-/**
- * Every event both streams now (SSE) and persists into state for
- * `GET /agent/runs/:runId`, hence the live `emit` plus the accumulated list.
- */
-export function createEmitter(config: LangGraphRunnableConfig): {
-  emit: (event: AgentEvent) => void;
-  events: AgentEvent[];
-} {
-  const context = getRunContext(config);
-  const events: AgentEvent[] = [];
-
-  return {
-    events,
-    emit(event: AgentEvent) {
-      events.push(event);
-      context.sink({ ...event, seq: context.counter.seq++, ts: new Date().toISOString() });
-    },
-  };
+/** Numbers and timestamps an event, then hands it to the run's sink. */
+export function createEmitter(config: LangGraphRunnableConfig): (event: AgentEvent) => void {
+  const { sink, counter } = getRunContext(config);
+  return (event) => sink({ ...event, seq: counter.seq++, ts: new Date().toISOString() });
 }
 
 /**

@@ -20,7 +20,6 @@ export interface SubQuestion {
   text: string;
   tool: string;
   status: SubQuestionStatus;
-  dependsOn?: string[];
   /** 0 for the initial plan; incremented for each reflect-driven follow-up. */
   hop: number;
   error?: string;
@@ -32,8 +31,8 @@ export interface Evidence {
   source: CorpusSource | null;
   title: string;
   text: string;
-  /** Raw vector distance — **lower is more similar**. Not a 0–1 score. */
-  distance: number;
+  /** Raw vector distance — **lower is more similar**. Not a 0–1 score. `null` from a connector. */
+  distance: number | null;
   retrievedBy: string;
   tool: string;
 }
