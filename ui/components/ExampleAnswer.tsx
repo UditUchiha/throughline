@@ -1,7 +1,7 @@
 import type { Evidence } from '@/lib/agent-events';
-import { SourceNote } from './SourceNote';
+import { Passage, SourceHeading } from './SourceNote';
 
-/** Copied from the recording of the featured question; `SourceNote` trims the passage as it would live. */
+/** Copied from the recording of the featured question; `Passage` trims it as it would live. */
 const PREVIEW_CLAIM =
   'Amara Chen owns the billing migration workstream that blocked the Helios launch and caused its delay.';
 
@@ -33,13 +33,10 @@ export function ExampleAnswer() {
         <sup className="ml-0.5 font-sans text-[0.7em] font-semibold text-annotation">1</sup>.
       </p>
       <div className="mt-6">
-        <SourceNote
-          marker={1}
-          evidence={PREVIEW_SOURCE}
-          claims={[PREVIEW_CLAIM]}
-          flash={null}
-          expandable={false}
-        />
+        <SourceHeading label={1} evidence={PREVIEW_SOURCE} />
+        <div className="mt-2 ml-7">
+          <Passage evidence={PREVIEW_SOURCE} claim={PREVIEW_CLAIM} preview />
+        </div>
       </div>
       <figcaption className="mt-6 text-sm text-graphite">
         What you get back: each claim, next to the message it came from.

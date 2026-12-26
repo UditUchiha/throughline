@@ -91,13 +91,53 @@ function contentWords(text: string): Set<string> {
   return new Set(words.filter((word) => word.length > 2 && !STOPWORDS.has(word)));
 }
 
-/** The answer's sentences that carry this marker, with every marker removed. */
-export function claimsFor(answerText: string, marker: number): string[] {
-  // "Shipped. [1] Next" cites the first sentence, so the marker goes inside its full stop.
-  const inside = answerText.replace(/([.!?])((?:\s*\[\d+\])+)/g, '$2$1');
-  return splitSentences(inside.replace(/\n+/g, ' '))
-    .filter((sentence) => sentence.includes(`[${marker}]`))
-    .map((sentence) => sentence.replace(/\s*\[\d+\]/g, '').trim());
+/** A stretch of the answer, with the markers that follow it. */
+export interface AnswerPart {
+  key: number;
+  text: string;
+  /** What `text` says on its own: the whole sentence so far when the stretch is only a few words. */
+  claim: string;
+  /** Empty when nothing is cited for this stretch. */
+  markers: number[];
+}
+
+const MARKER_RUN = /((?:\s*\[\d+\])+)/;
+const SENTENCE_START = /(?<=[.!?])\s+(?=["“(\[]?[A-Z0-9])|\n\s*(?:[-*•]\s+|\d+\.\s+)?/g;
+
+/** The answer as paragraphs, each cut at its markers so one claim can be picked out of it. */
+export function answerParts(answerText: string): AnswerPart[][] {
+  let key = 0;
+  return answerText
+    .split(/\n{2,}/)
+    .filter((paragraph) => paragraph.trim())
+    .map((paragraph) => {
+      const parts: AnswerPart[] = [];
+      const pieces = paragraph.split(MARKER_RUN);
+      let sentence = '';
+      for (let i = 0; i < pieces.length; i += 2) {
+        const text = pieces[i];
+        const markers = [...(pieces[i + 1] ?? '').matchAll(/\d+/g)].map((match) =>
+          Number(match[0]),
+        );
+        // Only the last sentence before a marker is its claim. A stretch after a marker opens
+        // with the punctuation that closed the one before.
+        const boundary = [...text.matchAll(SENTENCE_START)].at(-1);
+        const from =
+          markers.length === 0
+            ? text.length
+            : boundary
+              ? boundary.index + boundary[0].length
+              : (/^[\s.,;:!?)]+/.exec(text)?.[0].length ?? 0);
+        const own = text.slice(from);
+        sentence = boundary || /[.!?]$/.test(sentence) ? own : sentence + text;
+        if (from > 0) parts.push({ key: key++, text: text.slice(0, from), claim: '', markers: [] });
+        if (markers.length > 0) {
+          const claim = contentWords(own).size >= 3 ? own : sentence.trim();
+          parts.push({ key: key++, text: own, claim, markers });
+        }
+      }
+      return parts;
+    });
 }
 
 /**
@@ -124,12 +164,6 @@ export function supportingUnit(units: PassageUnit[], claim: string): number | nu
     }
   });
   return best;
-}
-
-/** One supporting unit per claim that cites this passage, in passage order. */
-export function supportingUnits(units: PassageUnit[], claims: string[]): number[] {
-  const picks = claims.map((claim) => supportingUnit(units, claim));
-  return [...new Set(picks.filter((pick): pick is number => pick !== null))].sort((a, b) => a - b);
 }
 
 /**

@@ -1,12 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { currentActivity, formatSeconds, processSummary } from '@/lib/narrate';
-import { citedEvidence, claimsFor, formatIsoDate } from '@/lib/passage';
+import { answerParts, citedEvidence, formatIsoDate, type AnswerPart } from '@/lib/passage';
 import type { RunView } from '@/lib/run-state';
-import { SourceNote, UncitedSource } from './SourceNote';
+import { Passage, SourceHeading, UncitedSource } from './SourceNote';
+import { SourceSheet } from './SourceSheet';
 import { Steps } from './Steps';
+
+/** The citation being looked at: a source, and the claim it was opened from. */
+interface Choice {
+  marker: number;
+  part: AnswerPart | null;
+}
+
+/** Wide enough for the sources to sit beside the answer: Tailwind's `lg`. */
+const BESIDE = '(min-width: 64rem)';
 
 export function Result({
   view,
@@ -33,16 +43,46 @@ export function Result({
     return view.evidence.filter((item) => !citedIds.has(item.evidenceId));
   }, [view.evidence, cited]);
 
-  const flashCount = useRef(0);
   // The page swaps layouts when a run starts, which drops focus to <body>.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
-  const [flash, setFlash] = useState<{ marker: number; nonce: number } | null>(null);
-  const follow = (marker: number) => {
-    flashCount.current += 1;
-    setFlash({ marker, nonce: flashCount.current });
-    document.getElementById(`source-${marker}`)?.focus({ preventScroll: true });
+
+  const waiting = streaming && !text;
+  const arriving = useRef(waiting);
+  const answer = useRef<HTMLElement>(null);
+  // The answer takes the place of the live steps. Someone who had scrolled down to follow
+  // those would be left past it, so bring them back, unless they are typing. Checked again when
+  // the run ends: the sources come in then, and the browser can restore the old position.
+  useLayoutEffect(() => {
+    if (waiting || !arriving.current) return;
+    arriving.current = streaming;
+    const top = answer.current?.getBoundingClientRect().top ?? 0;
+    if (top >= 0 && top < window.innerHeight * 0.8) return;
+    if (document.activeElement instanceof HTMLTextAreaElement) return;
+    answer.current?.scrollIntoView({ block: 'start' });
+  }, [waiting, streaming]);
+
+  const paragraphs = useMemo(() => answerParts(text), [text]);
+  const [picked, setPicked] = useState<Choice | null>(null);
+  // Where the source opens for this pick; null while it opens in the column beside the answer.
+  const [sheetFor, setSheetFor] = useState<HTMLElement | null>(null);
+  const firstPick = (marker: number): Choice => ({
+    marker,
+    part: paragraphs.flat().find((part) => part.markers.includes(marker)) ?? null,
+  });
+  const current = picked ?? (cited.length > 0 ? firstPick(cited[0].marker) : null);
+  const open = cited.find((entry) => entry.marker === current?.marker);
+  const pick = (next: Choice, from: HTMLElement) => {
+    setPicked(next);
+    setSheetFor(window.matchMedia(BESIDE).matches ? null : from);
   };
+  const passage = open && (
+    <Passage
+      key={`${open.marker}:${current?.part?.key}`}
+      evidence={open.evidence}
+      claim={current?.part?.claim ?? ''}
+    />
+  );
 
   return (
     <article className="mt-12">
@@ -76,7 +116,7 @@ export function Result({
       </p>
 
       <section aria-label="How it answered" className="mt-6 max-w-[62ch]">
-        {streaming ? (
+        {waiting ? (
           <>
             <p className="text-graphite" aria-hidden="true">
               <span className="working mr-2 text-annotation">●</span>
@@ -104,12 +144,14 @@ export function Result({
 
       {text ? (
         <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,62ch)_minmax(0,1fr)] lg:gap-16">
-          <section
-            aria-label="Answer"
-            // With the timing under it, the column is too tall to pin without hiding its end.
-            className={timing ? 'min-w-0' : 'lg:sticky lg:top-8 lg:self-start'}
-          >
-            <AnswerText text={text} labels={labels} onFollow={follow} />
+          <section ref={answer} aria-label="Answer" className="min-w-0 scroll-mt-8">
+            <AnswerText
+              paragraphs={paragraphs}
+              labels={labels}
+              current={current}
+              inSheet={sheetFor !== null}
+              onPick={pick}
+            />
             {view.answer?.abstained && (
               <p className="mt-4 text-graphite">
                 It searched and didn’t find this, so it says so instead of guessing.
@@ -141,21 +183,25 @@ export function Result({
           </section>
 
           {(cited.length > 0 || uncited.length > 0) && (
-            <aside aria-label="Sources" className="lg:border-l lg:border-rule lg:pl-10">
+            // Stays beside whichever claim is being read, however long the answer is.
+            <aside
+              aria-label="Sources"
+              className="lg:sticky lg:top-8 lg:max-h-[calc(100dvh-4rem)] lg:self-start lg:overflow-y-auto lg:border-l lg:border-rule lg:pl-10"
+            >
               <h2 className="sr-only">Sources</h2>
               {cited.length > 0 && (
-                <div className="space-y-8">
+                <ol aria-live="polite" className="divide-y divide-rule">
                   {cited.map((entry) => (
-                    <SourceNote
+                    <SourceRow
                       key={entry.marker}
-                      marker={entry.marker}
-                      label={entry.label}
-                      evidence={entry.evidence}
-                      claims={claimsFor(text, entry.marker)}
-                      flash={flash?.marker === entry.marker ? flash.nonce : null}
-                    />
+                      open={entry === open}
+                      onPick={(from) => pick(firstPick(entry.marker), from)}
+                      heading={<SourceHeading label={entry.label} evidence={entry.evidence} />}
+                    >
+                      {passage}
+                    </SourceRow>
                   ))}
-                </div>
+                </ol>
               )}
               {uncited.length > 0 && !streaming && (
                 <details className="group mt-10">
@@ -177,6 +223,12 @@ export function Result({
       ) : (
         timing
       )}
+      {sheetFor && open && (
+        <SourceSheet from={sheetFor} onClose={() => setSheetFor(null)}>
+          <SourceHeading label={open.label} evidence={open.evidence} />
+          <div className="mt-3">{passage}</div>
+        </SourceSheet>
+      )}
     </article>
   );
 }
@@ -191,45 +243,85 @@ function Elapsed({ since }: { since: number }) {
   return <>{formatSeconds(Math.max(now - since, 0))}</>;
 }
 
-const MARKER_RUN = /((?:\s*\[\d+\])+)/g;
+/** One source in the list. Its passage opens in place only where the list is beside the answer. */
+function SourceRow({
+  open,
+  onPick,
+  heading,
+  children,
+}: {
+  open: boolean;
+  onPick: (from: HTMLElement) => void;
+  heading: ReactNode;
+  children: ReactNode;
+}) {
+  const row = useRef<HTMLLIElement>(null);
+  const shown = useRef(open);
+  // Only for an opened row that is cut off, and only as far as it takes to show it.
+  useEffect(() => {
+    if (open && !shown.current && window.matchMedia(BESIDE).matches) {
+      row.current?.scrollIntoView({ block: 'nearest' });
+    }
+    shown.current = open;
+  }, [open]);
+
+  return (
+    <li ref={row} className="py-3 first:pt-0">
+      <button
+        type="button"
+        aria-current={open || undefined}
+        onClick={(event) => onPick(event.currentTarget)}
+        className="block min-h-11 w-full text-left"
+      >
+        {heading}
+      </button>
+      {open && <div className="mt-2 ml-7 hidden lg:block">{children}</div>}
+    </li>
+  );
+}
 
 /** The answer as paragraphs, with each run of [n] markers set as footnote numbers. */
 function AnswerText({
-  text,
+  paragraphs,
   labels,
-  onFollow,
+  current,
+  inSheet,
+  onPick,
 }: {
-  text: string;
+  paragraphs: AnswerPart[][];
   labels: Map<number, number>;
-  onFollow: (marker: number) => void;
+  current: Choice | null;
+  inSheet: boolean;
+  onPick: (pick: Choice, from: HTMLElement) => void;
 }) {
-  const paragraphs = text.split(/\n{2,}/).filter((paragraph) => paragraph.trim());
-
   return (
     <div className="space-y-5 font-serif text-xl leading-[1.65] text-ink">
-      {paragraphs.map((paragraph, p) => (
+      {paragraphs.map((parts, p) => (
         <p key={p} className="whitespace-pre-line">
-          {(() => {
-            const parts = paragraph.split(MARKER_RUN);
-            return parts.map((part, index) => {
-              if (index % 2 === 1) return null;
-              const next = parts[index + 1];
-              if (next === undefined) return part;
-              // The last word travels with its footnote, so a number never starts a line.
-              const split = part.search(/\S+$/);
-              const lead = split === -1 ? part : part.slice(0, split);
-              const word = split === -1 ? '' : part.slice(split);
-              return (
-                <span key={index}>
-                  {lead}
-                  <span className="whitespace-nowrap">
-                    {word}
-                    <Footnotes run={next} labels={labels} onFollow={onFollow} />
-                  </span>
+          {parts.map((part) => {
+            if (part.markers.length === 0) return part.text;
+            // The last word travels with its footnote, so a number never starts a line.
+            const split = part.text.search(/\S+$/);
+            // On a phone nothing is open until a number is tapped, so nothing is underlined.
+            const claim =
+              part.key === current?.part?.key
+                ? `underline decoration-annotation decoration-2 underline-offset-[0.25em] ${inSheet ? '' : 'max-lg:no-underline'}`
+                : undefined;
+            return (
+              <span key={part.key}>
+                <span className={claim}>{part.text.slice(0, Math.max(split, 0))}</span>
+                <span className="whitespace-nowrap">
+                  <span className={claim}>{part.text.slice(Math.max(split, 0))}</span>
+                  <Footnotes
+                    markers={part.markers}
+                    labels={labels}
+                    current={part.key === current?.part?.key ? current.marker : null}
+                    onPick={(marker, from) => onPick({ marker, part }, from)}
+                  />
                 </span>
-              );
-            });
-          })()}
+              </span>
+            );
+          })}
         </p>
       ))}
     </div>
@@ -237,15 +329,16 @@ function AnswerText({
 }
 
 function Footnotes({
-  run,
+  markers,
   labels,
-  onFollow,
+  current,
+  onPick,
 }: {
-  run: string;
+  markers: number[];
   labels: Map<number, number>;
-  onFollow: (marker: number) => void;
+  current: number | null;
+  onPick: (marker: number, from: HTMLElement) => void;
 }) {
-  const markers = [...run.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1]));
   return (
     <sup className="ml-0.5 font-sans text-[0.7em] font-semibold">
       {markers.map((marker, i) => (
@@ -254,8 +347,9 @@ function Footnotes({
           {labels.has(marker) ? (
             <button
               type="button"
-              onClick={() => onFollow(marker)}
+              onClick={(event) => onPick(marker, event.currentTarget)}
               aria-label={`Source ${labels.get(marker)}`}
+              aria-pressed={marker === current}
               className="relative px-0.5 leading-[1.3] text-annotation after:absolute after:-inset-x-1.5 after:-inset-y-2.5 after:content-[''] hover:underline"
             >
               {labels.get(marker)}
