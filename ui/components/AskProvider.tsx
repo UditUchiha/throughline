@@ -19,11 +19,15 @@ import {
   type ExampleQuestion,
   type SourcesResponse,
 } from '@/lib/api';
+import { rememberRun } from '@/lib/history';
 import { applyEvent, emptyRun, startRun, type RunView } from '@/lib/run-state';
-import { clearStoredSession, readStoredSession, storeSession } from '@/lib/session';
 
 /** A warm server answers in milliseconds; past this, it is waking from sleep. */
 const COLD_START_HINT_MS = 3000;
+
+/** Together about a minute, which is how long the free host takes to wake. */
+const LOAD_ATTEMPTS = 12;
+const LOAD_RETRY_MS = 5000;
 
 interface AskState {
   question: string;
@@ -33,7 +37,6 @@ interface AskState {
   leaveDemo: () => void;
   view: RunView;
   busy: boolean;
-  elapsedMs: number;
   waking: boolean;
   connectionError: ConnectionFailure | null;
   examples: ExampleQuestion[];
@@ -64,13 +67,13 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const [examples, setExamples] = useState<ExampleQuestion[]>([]);
   const [sources, setSources] = useState<SourcesResponse | 'loading' | 'failed'>('loading');
   const [demoRuns, setDemoRuns] = useState<DemoRun[]>([]);
-  const [nowMs, setNowMs] = useState(0);
-  // Only the server mints a session (on run_started); sessionStorage keeps it across a refresh.
+  // Only the server mints a session, on run_started.
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [turn, setTurn] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
   const busy = view.status === 'streaming';
+  // Only a conversation the visitor can see: a recording is not part of the live session.
+  const followUp = sessionId !== null && !demo && view.status !== 'idle' && view.replay === null;
 
   // `?demo=1` preselects replay. Read after mount: the page is prerendered without a
   // query string, so a useState initializer would mismatch on hydration.
@@ -79,22 +82,6 @@ export function AskProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
     if (requested === '1' || requested === 'true') setDemo(true);
   }, []);
-
-  // Restores the conversation, not the run, after a refresh; read after mount for the same reason.
-  useEffect(() => {
-    const stored = readStoredSession();
-    if (!stored) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
-    setSessionId(stored.sessionId);
-    setTurn(stored.turn);
-  }, []);
-
-  // An effect, not the setTurn updater, because React may run updaters twice. Skipped
-  // without a session so newConversation's clearStoredSession is not undone.
-  useEffect(() => {
-    if (!sessionId) return;
-    storeSession({ sessionId, turn });
-  }, [sessionId, turn]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -105,21 +92,24 @@ export function AskProvider({ children }: { children: ReactNode }) {
       clearTimeout(wakingTimer);
       setWaking(false);
     };
+    let shown: ConnectionFailure | null = null;
 
-    Promise.all([fetchExamples(controller.signal), fetchDemoRuns(controller.signal)])
-      .then(([loadedExamples, loadedDemoRuns]) => {
+    void loadWithRetry(
+      () => Promise.all([fetchExamples(controller.signal), fetchDemoRuns(controller.signal)]),
+      controller.signal,
+      (error) => {
         settle();
-        setExamples(loadedExamples);
-        setDemoRuns(loadedDemoRuns);
-        setConnectionError(null);
-      })
-      .catch((error: unknown) => {
-        settle();
-        // An aborted fetch is this effect being cleaned up, not a failure — the
-        // one rejection that must never surface as an error to the visitor.
-        if (isAbort(error)) return;
-        setConnectionError(describeConnectionFailure(error));
-      });
+        shown = describeConnectionFailure(error);
+        setConnectionError(shown);
+      },
+    ).then((loaded) => {
+      if (!loaded) return;
+      settle();
+      setExamples(loaded[0]);
+      setDemoRuns(loaded[1]);
+      // Clears only this effect's own notice, never one a question raised meanwhile.
+      setConnectionError((current) => (current === shown ? null : current));
+    });
 
     return () => {
       clearTimeout(wakingTimer);
@@ -130,23 +120,15 @@ export function AskProvider({ children }: { children: ReactNode }) {
   // Separate from the fetch above: without this list the rest of the app still works.
   useEffect(() => {
     const controller = new AbortController();
-    fetchSources(controller.signal)
-      .then(setSources)
-      .catch((error: unknown) => {
-        if (!isAbort(error)) setSources('failed');
-      });
+    void loadWithRetry(
+      () => fetchSources(controller.signal),
+      controller.signal,
+      () => setSources('failed'),
+    ).then((loaded) => {
+      if (loaded) setSources(loaded);
+    });
     return () => controller.abort();
   }, []);
-
-  // Wall-clock, because the stalls worth seeing are between events. The origin lives on the
-  // run, since `busy` stays true when one streaming run replaces another.
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 100);
-    return () => clearInterval(timer);
-  }, [busy]);
-
-  const elapsedMs = view.startedAtMs === null ? 0 : Math.max(nowMs - view.startedAtMs, 0);
 
   // Any in-flight run is abandoned when the tab goes away, so a closed tab stops
   // costing model calls the moment the server sees the socket close.
@@ -162,13 +144,13 @@ export function AskProvider({ children }: { children: ReactNode }) {
       abortRef.current = controller;
 
       setConnectionError(null);
-      setView(startRun(trimmed, sessionId));
+      setView(startRun(trimmed));
 
       void (async () => {
         try {
           for await (const event of askStream(trimmed, {
             demo: replay,
-            sessionId: replay ? undefined : (sessionId ?? undefined),
+            sessionId: !replay && followUp ? sessionId : undefined,
             signal: controller.signal,
           })) {
             // Abort can leave already-decoded events in flight; drop them so Stop is final.
@@ -176,10 +158,8 @@ export function AskProvider({ children }: { children: ReactNode }) {
             // Adopting the server's id makes the next question a follow-up. Replays carry a
             // recorded session this server never saw, so only a live run adopts one.
             if (event.type === 'run_started' && event.sessionId && !replay) {
-              const started = event.sessionId;
-              setSessionId(started);
-              // From the previous count, so overlapping questions still number correctly.
-              setTurn((count) => (started === sessionId ? count + 1 : 1));
+              setSessionId(event.sessionId);
+              rememberRun({ runId: event.runId, question: trimmed, askedAt: event.ts });
             }
             setView((current) => applyEvent(current, event));
           }
@@ -195,10 +175,12 @@ export function AskProvider({ children }: { children: ReactNode }) {
           if (isAbort(error) || controller.signal.aborted) return;
           setConnectionError(describeConnectionFailure(error));
           setView((current) => ({ ...current, status: 'failed' }));
+          // Refused before it ran: hand the question back, unless another is being typed.
+          if (!replay) setQuestion((current) => current || trimmed);
         }
       })();
     },
-    [demo, sessionId],
+    [demo, sessionId, followUp],
   );
 
   const stop = useCallback(() => {
@@ -222,9 +204,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     setView(emptyRun);
     setQuestion('');
     setSessionId(null);
-    setTurn(0);
     setConnectionError(null);
-    clearStoredSession();
   }, []);
 
   return (
@@ -236,13 +216,12 @@ export function AskProvider({ children }: { children: ReactNode }) {
         leaveDemo,
         view,
         busy,
-        elapsedMs,
         waking,
         connectionError,
         examples,
         demoRuns,
         sources,
-        followUp: sessionId !== null && !demo && view.status !== 'idle',
+        followUp,
         ask,
         stop,
         newConversation,
@@ -251,6 +230,25 @@ export function AskProvider({ children }: { children: ReactNode }) {
       {children}
     </AskContext.Provider>
   );
+}
+
+/** Keeps trying while a sleeping host wakes. Undefined when cancelled or out of attempts. */
+async function loadWithRetry<T>(
+  load: () => Promise<T>,
+  signal: AbortSignal,
+  onFailure: (error: unknown) => void,
+): Promise<T | undefined> {
+  for (let attempt = 0; attempt < LOAD_ATTEMPTS && !signal.aborted; attempt++) {
+    try {
+      return await load();
+    } catch (error) {
+      // Aborted means the effect was cleaned up, which is not a failure to show.
+      if (signal.aborted) return undefined;
+      onFailure(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOAD_RETRY_MS));
+  }
+  return undefined;
 }
 
 function isAbort(error: unknown): boolean {

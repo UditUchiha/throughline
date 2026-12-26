@@ -57,6 +57,12 @@ describe('claimsFor and supportingUnit', () => {
     expect(claimsFor(answer, 2)).toHaveLength(2);
   });
 
+  it('gives a marker after the full stop to the sentence it follows', () => {
+    const after = 'Amara owns the migration. [1] The bug was a connection leak. [2]';
+    expect(claimsFor(after, 1)).toEqual(['Amara owns the migration.']);
+    expect(claimsFor(after, 2)).toEqual(['The bug was a connection leak.']);
+  });
+
   it('points at the turn that says what the answer claims', () => {
     const units = splitPassage(CHAT);
     expect(supportingUnits(units, claimsFor(answer, 2))).toEqual([1]);

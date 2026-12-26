@@ -65,6 +65,8 @@ export function AskForm() {
           id="question"
           ref={inputRef}
           rows={1}
+          // The API refuses anything longer.
+          maxLength={600}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
@@ -103,7 +105,7 @@ export function AskForm() {
       </div>
 
       <p className="mt-2 text-sm text-graphite">
-        Live answers take about 10 seconds. You can ask 5 every 10 minutes.
+        Live answers take about 20 seconds. You can ask 5 every 10 minutes.
       </p>
     </form>
   );

@@ -11,7 +11,7 @@ import { API_URL } from '@/lib/api';
 import { sourcesSentence } from '@/lib/sources';
 
 export default function AskPage() {
-  const { view, elapsedMs, waking, connectionError, sources, demo, newConversation } = useAsk();
+  const { view, waking, connectionError, sources, demo, newConversation } = useAsk();
 
   const notices = (waking || connectionError || view.error) && (
     <div className="mt-4 max-w-[62ch] space-y-2">
@@ -31,11 +31,14 @@ export default function AskPage() {
     return (
       <>
         {notices}
-        <Result view={view} elapsedMs={elapsedMs} onNewConversation={newConversation} />
+        {/* Keyed per run, so a followed citation or an open passage does not leak into the next. */}
+        <Result key={view.startedAtMs} view={view} onNewConversation={newConversation} />
         <div className="mt-16 max-w-[62ch]">
           <AskForm />
-          <TryNext />
+          {view.status !== 'failed' && <TryNext />}
         </div>
+        {/* A failed run points at the recorded answers, so they have to be on the page. */}
+        {view.status === 'failed' && <QuestionPicker />}
       </>
     );
   }

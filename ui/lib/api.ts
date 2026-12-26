@@ -62,6 +62,32 @@ export interface DemoRun {
   eventCount: number;
 }
 
+/** Hand-kept mirror of `src/common/types/trace.types.ts`, only the fields the UI reads. */
+export interface RunSpan {
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  kind: 'run' | 'node' | 'tool' | 'llm';
+  startedAt: string;
+  durationMs: number;
+  error: string | null;
+  attributes: Record<string, unknown>;
+}
+
+export interface StoredRun {
+  question: string;
+  startedAt: string;
+  latencyMs: number;
+  events: EmittedAgentEvent[];
+  error: string | null;
+}
+
+/** `GET /agent/runs/:runId`: a finished live run and the timing of each step. */
+export interface RunTrace {
+  run: StoredRun;
+  spans: RunSpan[];
+}
+
 /** Keeps the HTTP status so the page can tell a rate limit (429) from a server that is down. */
 export class ApiError extends Error {
   constructor(
@@ -93,6 +119,10 @@ export async function fetchDemoRuns(signal?: AbortSignal): Promise<DemoRun[]> {
 
 export function fetchSources(signal?: AbortSignal): Promise<SourcesResponse> {
   return getJson('/agent/sources', signal);
+}
+
+export function fetchRun(runId: string, signal?: AbortSignal): Promise<RunTrace> {
+  return getJson(`/agent/runs/${encodeURIComponent(runId)}`, signal);
 }
 
 export async function searchDocuments(

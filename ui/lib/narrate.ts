@@ -1,5 +1,5 @@
 import type { CorpusSource } from './agent-events';
-import { runStages, type RunView, type ToolCall } from './run-state';
+import type { RunView, ToolCall } from './run-state';
 import { connectorName, sourceForTool } from './presentation';
 
 /** "chat and notes", "mail, chat and notes". */
@@ -45,16 +45,22 @@ export function formatSeconds(ms: number | null): string {
 
 /** What the run is doing right now, as a phrase that can end in an ellipsis. */
 export function currentActivity(view: RunView): string {
-  const stages = runStages(view);
-  if (stages.answer === 'active') return 'Writing the answer';
-  if (stages.reflect === 'active') return 'Checking whether anything is missing';
-  if (stages.retrieve === 'active') {
-    const running = view.toolCalls.filter((call) => call.finishedAtMs === null);
-    const sources = searchedSources(running.length > 0 ? running : view.toolCalls);
-    return sources.length > 0 ? `Searching ${listWords(sources)}` : 'Searching';
+  if (!view.triage) return 'Reading the question';
+  if (view.streamedText) return 'Writing the answer';
+
+  const calls = view.toolCalls;
+  if (calls.length === 0) {
+    return view.triage.complexity === 'complex' && !view.planned
+      ? 'Splitting the question into searches'
+      : 'Searching';
   }
-  if (stages.plan === 'active') return 'Splitting the question into searches';
-  return 'Reading the question';
+
+  const running = calls.filter((call) => call.latencyMs === null);
+  if (running.length > 0) return `Searching ${listWords(searchedSources(running))}`;
+
+  const rounds = Math.max(...calls.map((call) => call.hop)) + 1;
+  if (view.reflections.length < rounds) return 'Checking whether anything is missing';
+  return view.reflections.at(-1)?.gapFound ? 'Searching again' : 'Writing the answer';
 }
 
 /** One sentence that stands in for the whole process once the run is over. */

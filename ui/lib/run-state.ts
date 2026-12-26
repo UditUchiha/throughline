@@ -10,29 +10,25 @@ import type {
 
 export type RunStatus = 'idle' | 'streaming' | 'finished' | 'failed';
 
-/** One tool invocation, positioned on the timeline by when it actually ran. */
+/** One tool invocation. */
 export interface ToolCall {
   key: string;
   subQuestionId: string;
   tool: string;
   input: string;
-  /** ms since the first event of the run. */
-  startedAtMs: number;
-  finishedAtMs: number | null;
+  /** Null until the call finishes. */
   latencyMs: number | null;
   evidenceIds: string[];
   hop: number;
-  /** Non-null when the tool threw — the bar is drawn as a failure, not a hit of zero. */
+  /** Non-null when the tool threw, which is not the same as finding nothing. */
   error: string | null;
 }
 
 export interface Reflection {
   gapFound: boolean;
-  followUps: SubQuestion[];
-  atMs: number;
 }
 
-/** Announced by `run_replayed`; its presence is what the honesty banner renders. */
+/** Announced by `run_replayed`; its presence is what labels an answer as recorded. */
 export interface ReplayInfo {
   slug: string;
   capturedAt: string;
@@ -51,8 +47,6 @@ export interface ResolvedQuestion {
 export interface RunView {
   status: RunStatus;
   runId: string | null;
-  /** Taken from `run_started`, never minted client-side. Null on replays. */
-  sessionId: string | null;
   question: string;
   /** Set only when `recall` rewrote the question. */
   resolvedQuestion: ResolvedQuestion | null;
@@ -74,18 +68,13 @@ export interface RunView {
   latencyMs: number | null;
   models: string[];
   error: string | null;
-  /** Local wall-clock start, so the live latency readout resets per run. */
+  /** Local wall-clock start: the origin of the elapsed readout, and what tells two runs apart. */
   startedAtMs: number | null;
-  /** Epoch ms of the run's first event; the origin for every timeline offset. */
-  originMs: number | null;
-  /** ms since the origin at the last event — drives the elapsed readout. */
-  elapsedMs: number;
 }
 
 export const emptyRun: RunView = {
   status: 'idle',
   runId: null,
-  sessionId: null,
   question: '',
   resolvedQuestion: null,
   replay: null,
@@ -105,59 +94,45 @@ export const emptyRun: RunView = {
   models: [],
   error: null,
   startedAtMs: null,
-  originMs: null,
-  elapsedMs: 0,
 };
 
-/** Carries `sessionId` over so the badge doesn't blink before `run_started` confirms it. */
-export function startRun(question: string, sessionId: string | null = null): RunView {
-  return { ...emptyRun, status: 'streaming', question, sessionId, startedAtMs: Date.now() };
+export function startRun(question: string): RunView {
+  return { ...emptyRun, status: 'streaming', question, startedAtMs: Date.now() };
 }
 
 /** Pure and immutable: copying per event is cheap and never renders a half-applied event. */
 export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
-  const eventMs = Date.parse(event.ts);
-  const originMs = view.originMs ?? (Number.isNaN(eventMs) ? null : eventMs);
-  const offset = originMs === null || Number.isNaN(eventMs) ? 0 : Math.max(eventMs - originMs, 0);
-
-  const base: RunView = {
-    ...view,
-    originMs,
-    elapsedMs: Math.max(view.elapsedMs, offset),
-  };
-
   switch (event.type) {
     case 'run_started':
       return {
-        ...base,
+        ...view,
         status: 'streaming',
         runId: event.runId,
-        sessionId: event.sessionId ?? base.sessionId,
         question: event.question,
       };
 
     case 'run_replayed':
       return {
-        ...base,
+        ...view,
         status: 'streaming',
         question: event.question,
         replay: { slug: event.slug, capturedAt: event.capturedAt, reason: event.reason },
       };
 
     case 'triage_done':
-      return { ...base, triage: { complexity: event.complexity, reasoning: event.reasoning } };
+      return { ...view, triage: { complexity: event.complexity, reasoning: event.reasoning } };
 
     case 'plan_created':
       return {
-        ...base,
+        ...view,
         planned: true,
-        subQuestions: mergeSubQuestions(base.subQuestions, event.subQuestions),
+        subQuestions: mergeSubQuestions(view.subQuestions, event.subQuestions),
       };
 
     case 'tool_started': {
       // A simple run never emits `plan_created`, so the sub-question is first seen here.
-      const hop = hopFor(base, event.subQuestionId);
-      const subQuestions = mergeSubQuestions(base.subQuestions, [
+      const hop = hopFor(view, event.subQuestionId);
+      const subQuestions = mergeSubQuestions(view.subQuestions, [
         {
           id: event.subQuestionId,
           text: event.input,
@@ -168,17 +143,15 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
       ]);
 
       return {
-        ...base,
+        ...view,
         subQuestions,
         toolCalls: [
-          ...base.toolCalls,
+          ...view.toolCalls,
           {
-            key: `${event.subQuestionId}:${base.toolCalls.length}`,
+            key: `${event.subQuestionId}:${view.toolCalls.length}`,
             subQuestionId: event.subQuestionId,
             tool: event.tool,
             input: event.input,
-            startedAtMs: offset,
-            finishedAtMs: null,
             latencyMs: null,
             evidenceIds: [],
             hop,
@@ -190,13 +163,12 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
 
     case 'tool_finished': {
       let closed = false;
-      const toolCalls = base.toolCalls.map((call) => {
-        if (closed || call.finishedAtMs !== null) return call;
+      const toolCalls = view.toolCalls.map((call) => {
+        if (closed || call.latencyMs !== null) return call;
         if (call.subQuestionId !== event.subQuestionId || call.tool !== event.tool) return call;
         closed = true;
         return {
           ...call,
-          finishedAtMs: offset,
           latencyMs: event.latencyMs,
           evidenceIds: event.evidenceIds,
           error: event.error ?? null,
@@ -204,45 +176,42 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
       });
 
       return {
-        ...base,
+        ...view,
         toolCalls,
         // Empty `evidenceIds` is a legitimate miss; only `error` marks a failed tool.
-        subQuestions: markFinished(base.subQuestions, event.subQuestionId, event.error),
+        subQuestions: markFinished(view.subQuestions, event.subQuestionId, event.error),
       };
     }
 
     case 'evidence_added':
-      return { ...base, evidence: mergeEvidence(base.evidence, event.evidence) };
+      return { ...view, evidence: mergeEvidence(view.evidence, event.evidence) };
 
     case 'reflect_done':
       return {
-        ...base,
-        reflections: [
-          ...base.reflections,
-          { gapFound: event.gapFound, followUps: event.followUps, atMs: offset },
-        ],
-        subQuestions: mergeSubQuestions(base.subQuestions, event.followUps),
+        ...view,
+        reflections: [...view.reflections, { gapFound: event.gapFound }],
+        subQuestions: mergeSubQuestions(view.subQuestions, event.followUps),
       };
 
     case 'memory_read':
-      return { ...base, memory: mergeMemory(base.memory, event.refs, 'read') };
+      return { ...view, memory: mergeMemory(view.memory, event.refs, 'read') };
 
     case 'memory_written':
-      return { ...base, memory: mergeMemory(base.memory, event.refs, 'written') };
+      return { ...view, memory: mergeMemory(view.memory, event.refs, 'written') };
 
     case 'followup_resolved':
       // Keep `question` as typed so the rewrite stays visible.
       return {
-        ...base,
+        ...view,
         resolvedQuestion: { original: event.original, resolved: event.resolved },
       };
 
     case 'token_delta':
-      return { ...base, streamedText: base.streamedText + event.text };
+      return { ...view, streamedText: view.streamedText + event.text };
 
     case 'run_finished':
       return {
-        ...base,
+        ...view,
         status: 'finished',
         answer: event.answer,
         citations: event.citations,
@@ -251,14 +220,14 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
         latencyMs: event.latencyMs,
         models: event.models ?? [],
         // A run that emitted no `token_delta` still has to show its answer.
-        streamedText: base.streamedText || event.answer.text,
+        streamedText: view.streamedText || event.answer.text,
       };
 
     case 'run_failed':
-      return { ...base, status: 'failed', error: event.error };
+      return { ...view, status: 'failed', error: event.error };
 
     default:
-      return base;
+      return view;
   }
 }
 
@@ -312,77 +281,4 @@ function mergeEvidence(current: Evidence[], update: Evidence[]): Evidence[] {
     merged.push(evidence);
   }
   return merged;
-}
-
-/** Retrieval rounds beyond the first. */
-export function hopCount(view: RunView): number {
-  return view.toolCalls.reduce((highest, call) => Math.max(highest, call.hop), 0);
-}
-
-export const RUN_STAGES = ['triage', 'plan', 'retrieve', 'reflect', 'answer'] as const;
-export type RunStageId = (typeof RUN_STAGES)[number];
-export type RunStageStatus = 'pending' | 'active' | 'done' | 'skipped' | 'failed';
-
-/**
- * Derives the graph's stage from the events seen so far; the contract has no stage field.
- * At most one stage is `active`, and on failure only that stage is marked failed.
- */
-export function runStages(view: RunView): Record<RunStageId, RunStageStatus> {
-  if (view.status === 'idle') {
-    return {
-      triage: 'pending',
-      plan: 'pending',
-      retrieve: 'pending',
-      reflect: 'pending',
-      answer: 'pending',
-    };
-  }
-
-  const calls = view.toolCalls;
-  const toolsRunning = calls.some((call) => call.finishedAtMs === null);
-  const rounds = calls.length === 0 ? 0 : hopCount(view) + 1;
-  const lastReflection = view.reflections.at(-1);
-  const reflectedThisRound = rounds > 0 && view.reflections.length >= rounds;
-  const answering = view.status === 'finished' || view.streamedText.length > 0;
-
-  const triage: RunStageStatus = view.triage ? 'done' : 'active';
-
-  const plan: RunStageStatus = !view.triage
-    ? 'pending'
-    : view.triage.complexity === 'simple'
-      ? 'skipped'
-      : view.planned
-        ? 'done'
-        : 'active';
-
-  const readyToRetrieve = plan === 'done' || plan === 'skipped';
-
-  let retrieve: RunStageStatus;
-  if (answering) retrieve = calls.length > 0 ? 'done' : 'skipped';
-  else if (toolsRunning) retrieve = 'active';
-  else if (calls.length === 0) retrieve = readyToRetrieve ? 'active' : 'pending';
-  // A gap was found and its follow-ups have not started yet: retrieval resumes.
-  else if (reflectedThisRound && lastReflection?.gapFound) retrieve = 'active';
-  else retrieve = 'done';
-
-  let reflect: RunStageStatus;
-  if (answering) reflect = view.reflections.length > 0 ? 'done' : 'skipped';
-  else if (calls.length === 0 || toolsRunning)
-    reflect = view.reflections.length > 0 ? 'done' : 'pending';
-  else reflect = reflectedThisRound ? 'done' : 'active';
-
-  let answer: RunStageStatus;
-  if (view.status === 'finished') answer = 'done';
-  else if (answering) answer = 'active';
-  else if (reflectedThisRound && !toolsRunning && !lastReflection?.gapFound) answer = 'active';
-  else answer = 'pending';
-
-  const stages: Record<RunStageId, RunStageStatus> = { triage, plan, retrieve, reflect, answer };
-  if (view.status !== 'failed') return stages;
-
-  // Stopped or failed: the stage it was in is the one that failed.
-  for (const id of RUN_STAGES) {
-    if (stages[id] === 'active') stages[id] = 'failed';
-  }
-  return stages;
 }
