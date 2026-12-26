@@ -1,22 +1,15 @@
 import type { Metadata, Viewport } from 'next';
-import { Newsreader, Public_Sans } from 'next/font/google';
+import { Sofia_Sans, Sofia_Sans_Semi_Condensed } from 'next/font/google';
 import { AskProvider } from '@/components/AskProvider';
 import { SiteHeader } from '@/components/SiteHeader';
 import { REPO_URL } from '@/lib/site';
 import './globals.css';
 
-const newsreader = Newsreader({
+// Drawn for the city of Sofia's signs and timetables, which is the job it has here.
+const sofia = Sofia_Sans({ subsets: ['latin'], variable: '--font-sofia', display: 'swap' });
+const sofiaCondensed = Sofia_Sans_Semi_Condensed({
   subsets: ['latin'],
-  style: ['normal', 'italic'],
-  variable: '--font-newsreader',
-  display: 'swap',
-});
-
-// Designed for plain-language government documents: a working face that stays out
-// of the way of the serif the reading happens in.
-const publicSans = Public_Sans({
-  subsets: ['latin'],
-  variable: '--font-public-sans',
+  variable: '--font-sofia-condensed',
   display: 'swap',
 });
 
@@ -29,8 +22,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f6f7f9' },
-    { media: '(prefers-color-scheme: dark)', color: '#171c27' },
+    { media: '(prefers-color-scheme: light)', color: '#ffcb05' },
+    { media: '(prefers-color-scheme: dark)', color: '#000000' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -38,18 +31,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${newsreader.variable} ${publicSans.variable}`}>
-      <body className="min-h-dvh font-sans antialiased">
+    <html lang="en" className={`${sofia.variable} ${sofiaCondensed.variable}`}>
+      <body className="flex min-h-dvh flex-col font-sans text-[17px] leading-[26px] antialiased">
         <AskProvider>
-          <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 sm:px-8">
-            <SiteHeader />
-            <main className="flex-1 pb-24">{children}</main>
-            <footer className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-rule py-6 text-sm text-graphite">
-              <span>Lumen Labs, its people and its documents are invented.</span>
-              <a
-                href={REPO_URL}
-                className="font-semibold text-annotation underline-offset-4 hover:underline"
-              >
+          <SiteHeader />
+          <main className="flex-1">{children}</main>
+          <div className="wrap mt-14">
+            <footer className="flex flex-wrap justify-between gap-x-6 gap-y-1 border-t-4 border-ink py-4 text-base text-soft">
+              <span className="py-2.5">Lumen Labs, its people and its documents are invented.</span>
+              <a href={REPO_URL} className="link py-2.5 font-bold text-ink">
                 Source code on GitHub
               </a>
             </footer>

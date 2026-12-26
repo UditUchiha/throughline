@@ -12,14 +12,14 @@ import {
 import {
   ApiError,
   askStream,
-  fetchDemoRuns,
   fetchExamples,
   fetchSources,
-  type DemoRun,
   type ExampleQuestion,
   type SourcesResponse,
 } from '@/lib/api';
+import type { EmittedAgentEvent } from '@/lib/agent-events';
 import { rememberRun } from '@/lib/history';
+import { playRecording, RECORDINGS, type Recording } from '@/lib/recordings';
 import { applyEvent, emptyRun, startRun, type RunView } from '@/lib/run-state';
 
 /** A warm server answers in milliseconds; past this, it is waking from sleep. */
@@ -40,10 +40,10 @@ interface AskState {
   waking: boolean;
   connectionError: ConnectionFailure | null;
   examples: ExampleQuestion[];
-  demoRuns: DemoRun[];
   sources: SourcesResponse | 'loading' | 'failed';
   followUp: boolean;
-  ask: (question: string, replay?: boolean) => void;
+  ask: (question: string) => void;
+  play: (recording: Recording) => void;
   stop: () => void;
   newConversation: () => void;
 }
@@ -66,7 +66,6 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const [waking, setWaking] = useState(false);
   const [examples, setExamples] = useState<ExampleQuestion[]>([]);
   const [sources, setSources] = useState<SourcesResponse | 'loading' | 'failed'>('loading');
-  const [demoRuns, setDemoRuns] = useState<DemoRun[]>([]);
   // Only the server mints a session, on run_started.
   const [sessionId, setSessionId] = useState<string | null>(null);
 
@@ -95,7 +94,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     let shown: ConnectionFailure | null = null;
 
     void loadWithRetry(
-      () => Promise.all([fetchExamples(controller.signal), fetchDemoRuns(controller.signal)]),
+      () => fetchExamples(controller.signal),
       controller.signal,
       (error) => {
         settle();
@@ -105,8 +104,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     ).then((loaded) => {
       if (!loaded) return;
       settle();
-      setExamples(loaded[0]);
-      setDemoRuns(loaded[1]);
+      setExamples(loaded);
       // Clears only this effect's own notice, never one a question raised meanwhile.
       setConnectionError((current) => (current === shown ? null : current));
     });
@@ -134,8 +132,8 @@ export function AskProvider({ children }: { children: ReactNode }) {
   // costing model calls the moment the server sees the socket close.
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const ask = useCallback(
-    (asked: string, replay = demo) => {
+  const start = useCallback(
+    (asked: string, recording: Recording | null) => {
       const trimmed = asked.trim();
       if (trimmed.length < 3) return;
 
@@ -148,16 +146,15 @@ export function AskProvider({ children }: { children: ReactNode }) {
 
       void (async () => {
         try {
-          for await (const event of askStream(trimmed, {
-            demo: replay,
-            sessionId: !replay && followUp ? sessionId : undefined,
-            signal: controller.signal,
-          })) {
+          const events = recording
+            ? playRecording(recording.slug, 'requested', controller.signal)
+            : askLive(trimmed, followUp ? sessionId : null, controller.signal);
+          for await (const event of events) {
             // Abort can leave already-decoded events in flight; drop them so Stop is final.
             if (controller.signal.aborted) return;
             // Adopting the server's id makes the next question a follow-up. Replays carry a
             // recorded session this server never saw, so only a live run adopts one.
-            if (event.type === 'run_started' && event.sessionId && !replay) {
+            if (event.type === 'run_started' && event.sessionId && !recording) {
               setSessionId(event.sessionId);
               rememberRun({ runId: event.runId, question: trimmed, askedAt: event.ts });
             }
@@ -176,12 +173,14 @@ export function AskProvider({ children }: { children: ReactNode }) {
           setConnectionError(describeConnectionFailure(error));
           setView((current) => ({ ...current, status: 'failed' }));
           // Refused before it ran: hand the question back, unless another is being typed.
-          if (!replay) setQuestion((current) => current || trimmed);
+          if (!recording) setQuestion((current) => current || trimmed);
         }
       })();
     },
-    [demo, sessionId, followUp],
+    [sessionId, followUp],
   );
+  const ask = useCallback((asked: string) => start(asked, null), [start]);
+  const play = useCallback((recording: Recording) => start(recording.question, recording), [start]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
@@ -219,10 +218,10 @@ export function AskProvider({ children }: { children: ReactNode }) {
         waking,
         connectionError,
         examples,
-        demoRuns,
         sources,
         followUp,
         ask,
+        play,
         stop,
         newConversation,
       }}
@@ -230,6 +229,21 @@ export function AskProvider({ children }: { children: ReactNode }) {
       {children}
     </AskContext.Provider>
   );
+}
+
+/** Out of quota, the API answers with a recording. The copy here kept its real timestamps. */
+async function* askLive(
+  question: string,
+  sessionId: string | null,
+  signal: AbortSignal,
+): AsyncGenerator<EmittedAgentEvent> {
+  for await (const event of askStream(question, { sessionId: sessionId ?? undefined, signal })) {
+    if (event.type === 'run_replayed' && RECORDINGS.some(({ slug }) => slug === event.slug)) {
+      yield* playRecording(event.slug, event.reason, signal);
+      return;
+    }
+    yield event;
+  }
 }
 
 /** Keeps trying while a sleeping host wakes. Undefined when cancelled or out of attempts. */
@@ -256,7 +270,7 @@ function isAbort(error: unknown): boolean {
 }
 
 /** `status` is null when no response arrived at all, otherwise what the API returned. */
-interface ConnectionFailure {
+export interface ConnectionFailure {
   message: string;
   status: number | null;
 }

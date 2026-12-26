@@ -143,7 +143,9 @@ cross-session memory would also be cross-visitor.
 
 `?demo=1` replays a captured run from `fixtures/runs/` over the same route and event stream as
 a live run, with no model calls, so UI work and visitors who arrive after quota runs out cost
-nothing. A live run that fails because every provider refused for quota diverts the next
+nothing. The UI also ships copies of the recordings and plays those itself, because the API
+sleeps when idle and a demo that waits a minute for it is not much of a demo. They keep their
+original timestamps, so the step times shown are real. A live run that fails because every provider refused for quota diverts the next
 request to a replay labelled as such. Timeouts and unreachable providers do not trigger it,
 because answering an outage with a recording would present a broken system as a working one.
 

@@ -2,30 +2,33 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, searchDocuments, type DocumentMatch } from '@/lib/api';
-import { UncitedSource } from './SourceNote';
+import type { Evidence } from '@/lib/agent-events';
+import { lineFor } from '@/lib/lines';
+import { displayTitle } from '@/lib/passage';
+import { numberWord } from '@/lib/run-steps';
+import { FIELD, FIELD_BOX, FIELD_BUTTON } from './AskForm';
+import { Badge, placeOf } from './Lines';
+import { Passage } from './Passage';
 
-type SearchState =
+export type DocumentSearchState =
   | { status: 'idle' | 'searching' }
   | { status: 'failed'; message: string }
-  | { status: 'done'; query: string; matches: DocumentMatch[] };
+  | { status: 'done'; query: string; matches: Evidence[] };
 
 /** Lets a visitor check the documents themselves, without the agent in between. */
-export function DocumentSearch() {
-  const [query, setQuery] = useState('');
-  const [state, setState] = useState<SearchState>({ status: 'idle' });
+export function useDocumentSearch(): [DocumentSearchState, (query: string) => void] {
+  const [state, setState] = useState<DocumentSearchState>({ status: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const search = async () => {
-    const asked = query.trim();
-    if (!asked) return;
+  const search = async (query: string) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ status: 'searching' });
     try {
-      const matches = await searchDocuments(asked, controller.signal);
-      setState({ status: 'done', query: asked, matches });
+      const matches = await searchDocuments(query, controller.signal);
+      setState({ status: 'done', query, matches: matches.map(toEvidence) });
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
       setState({
@@ -37,75 +40,82 @@ export function DocumentSearch() {
       });
     }
   };
+  return [state, (query) => void search(query)];
+}
 
+function toEvidence(match: DocumentMatch): Evidence {
+  return {
+    evidenceId: String(match.chunkId),
+    docId: match.docId,
+    source: match.source,
+    title: match.articleTitle,
+    text: match.text,
+    distance: match.distance,
+    retrievedBy: 'search',
+    tool: 'all_sources_search',
+  };
+}
+
+export function SearchForm({
+  label,
+  onSearch,
+}: {
+  label: string;
+  onSearch: (query: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <section aria-labelledby="look-heading" className="mt-16 max-w-[70ch]">
-      <h2 id="look-heading" className="font-serif text-2xl text-ink">
-        Look through the documents
-      </h2>
-      <p className="mt-3 leading-relaxed text-graphite">
-        Search the email, chat and notes yourself. This finds passages; it doesn’t write an answer.
-      </p>
-      <form
-        role="search"
-        className="mt-4 flex gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void search();
-        }}
-      >
-        <label htmlFor="document-query" className="sr-only">
-          Search the documents
-        </label>
-        <input
-          id="document-query"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Try “pricing decision”"
-          className="h-11 min-w-0 flex-1 rounded-lg border border-graphite bg-sheet px-4 text-ink placeholder:text-graphite"
-        />
-        <button
-          type="submit"
-          disabled={!query.trim()}
-          className="h-11 shrink-0 rounded-lg border border-ink px-5 text-sm font-semibold text-ink hover:bg-ink hover:text-paper disabled:opacity-40"
-        >
-          Search
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const query = input.current?.value.trim();
+        if (query) onSearch(query);
+        else input.current?.focus();
+      }}
+    >
+      <label htmlFor="document-query" className="mb-2 block text-lg leading-6 font-bold">
+        {label}
+      </label>
+      <div className={FIELD_BOX}>
+        <input id="document-query" ref={input} type="search" className={FIELD} />
+        <button type="submit" className={FIELD_BUTTON}>
+          <span className="text-on-ink">Search</span>
         </button>
-      </form>
-
-      <div aria-live="polite">
-        {state.status === 'searching' && <p className="mt-4 text-graphite">Searching…</p>}
-        {state.status === 'failed' && (
-          <p className="mt-4 border-l-2 border-alert pl-3 text-ink">{state.message}</p>
-        )}
-        {state.status === 'done' && (
-          <p className="mt-4 text-graphite">
-            {state.matches.length > 0
-              ? `Closest matches for “${state.query}”. Select one to read all of it.`
-              : `Nothing matches “${state.query}”.`}
-          </p>
-        )}
       </div>
-      {state.status === 'done' && (
-        <ul className="mt-2 divide-y divide-rule">
-          {state.matches.map((match) => (
-            <UncitedSource
-              key={match.chunkId}
-              evidence={{
-                evidenceId: String(match.chunkId),
-                docId: match.docId,
-                source: match.source,
-                title: match.articleTitle,
-                text: match.text,
-                distance: match.distance,
-                retrievedBy: 'search',
-                tool: 'all_sources_search',
-              }}
-            />
-          ))}
-        </ul>
-      )}
+    </form>
+  );
+}
+
+export function SearchResults({ state }: { state: DocumentSearchState }) {
+  const matches = state.status === 'done' ? state.matches : [];
+  return (
+    <section aria-label="Results">
+      <p role="status" className="heading mb-2 text-2xl leading-8 md:text-[28px]">
+        {state.status === 'searching' && 'Searching…'}
+        {state.status === 'failed' && state.message}
+        {state.status === 'done' &&
+          (matches.length === 0
+            ? `Nothing matches “${state.query}”`
+            : `The ${matches.length === 1 ? 'closest document' : `${numberWord(matches.length)} closest matches`} for “${state.query}”`)}
+      </p>
+      <ol>
+        {matches.map((match) => (
+          <li key={match.evidenceId} className="border-t border-rule pt-4 pb-1.5">
+            <h3 className="mb-2 flex gap-3 text-lg font-bold">
+              <Badge line={lineFor(match.source)} label={placeOf(match)} />
+              {displayTitle(match.title)}
+            </h3>
+            <div className="max-w-[66ch] md:pl-[38px]">
+              <Passage
+                evidence={match}
+                claim={state.status === 'done' ? state.query : ''}
+                searched
+              />
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

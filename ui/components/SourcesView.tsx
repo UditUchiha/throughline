@@ -1,17 +1,21 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { countLabel } from '@/lib/sources';
+import type { KnownSource } from '@/lib/agent-events';
+import { documentCounts, lineFor, lineLabel } from '@/lib/lines';
 import { connectorName } from '@/lib/presentation';
 import { REPO_URL } from '@/lib/site';
 import { useAsk } from './AskProvider';
-import { DocumentSearch } from './DocumentSearch';
+import { SearchForm, SearchResults, useDocumentSearch } from './DocumentSearch';
+import { Badge, Strip } from './Lines';
+import { SignOpening } from './Sign';
 
-const ABOUT: Record<string, { name: string; about: string }> = {
-  mail: { name: 'Email', about: 'Approvals, customer threads and announcements.' },
-  chat: { name: 'Chat', about: 'Team channels, one log per channel per day.' },
-  notes: { name: 'Notes', about: 'Meeting notes, decisions and postmortems.' },
+const ABOUT: Record<KnownSource, string> = {
+  mail: 'Approvals, customer threads and announcements.',
+  chat: 'Team channels, one log per channel per day.',
+  notes: 'Meeting notes, decisions and postmortems.',
 };
+const SOURCES = ['mail', 'chat', 'notes'] as const;
 
 /** Its answer is only in the bundled vault, so asking it uses the connector. */
 const OBSIDIAN_QUESTION =
@@ -23,151 +27,170 @@ MCP_SERVERS=[{"name":"obsidian","command":"uvx","args":["mcp-obsidian"],"env":{"
 export function SourcesView() {
   const { sources, examples, demo, busy, ask } = useAsk();
   const router = useRouter();
+  const [state, search] = useDocumentSearch();
 
-  const tryIt = (question: string) => {
-    ask(question, false);
-    router.push('/');
-  };
-  const exampleFor = (source: string) =>
-    examples.find(
-      (example) => example.requiredSources.length === 1 && example.requiredSources[0] === source,
-    )?.question;
+  const counts = documentCounts(sources);
+  const total = SOURCES.reduce((sum, source) => sum + counts[source], 0);
+  const connectors = typeof sources === 'string' ? [] : sources.connectors;
+  const matches = state.status === 'done' ? state.matches : [];
+
+  const questions = [
+    ...SOURCES.flatMap((source) => {
+      const example = examples.find(
+        ({ requiredSources }) => requiredSources.length === 1 && requiredSources[0] === source,
+      );
+      return example ? [{ line: source, question: example.question }] : [];
+    }),
+    ...(connectors.some(({ name, sample }) => sample && name === 'obsidian')
+      ? [{ line: 'all' as const, question: OBSIDIAN_QUESTION }]
+      : []),
+  ];
 
   return (
-    <div className="mt-6 sm:mt-10">
-      <h1 className="font-serif text-4xl leading-[1.1] text-ink sm:text-5xl">Sources</h1>
-      <p className="mt-4 max-w-[62ch] text-lg leading-relaxed text-graphite">
-        Answers come from these places. Each question is searched in the ones that fit it. The
-        documents belong to Lumen Labs, a made-up company, so you can look at anything.
+    <>
+      <SignOpening
+        title="Read the documents yourself"
+        about="Answers are built only from these. Lumen Labs is made up, so you can look at anything."
+      >
+        <SearchForm label={`Search all ${total} documents`} onSearch={search} />
+      </SignOpening>
+
+      <div className="wrap pt-6">
+        <section aria-label="What is in here">
+          <ul>
+            {SOURCES.map((source) => (
+              <li
+                key={source}
+                className="grid items-center gap-x-6 gap-y-1 py-3 md:grid-cols-[210px_minmax(0,1fr)]"
+              >
+                <div className="flex items-center gap-3">
+                  <Badge line={source} />
+                  <h2 className="heading text-2xl leading-8 md:text-[28px]">
+                    {lineLabel(source, counts[source])}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                  <div className="max-w-full overflow-hidden">
+                    <Strip
+                      line={source}
+                      count={counts[source]}
+                      read={matches.filter((match) => lineFor(match.source) === source).length}
+                      pitch={4}
+                    />
+                  </div>
+                  <p className="text-base leading-[23px] text-soft">{ABOUT[source]}</p>
+                </div>
+              </li>
+            ))}
+            {connectors.map((connector) => (
+              <li
+                key={connector.name}
+                className="grid items-center gap-x-6 gap-y-1 py-3 md:grid-cols-[210px_minmax(0,1fr)]"
+              >
+                <div className="flex items-center gap-3">
+                  <Badge line="all" />
+                  <h2 className="heading text-2xl leading-8 md:text-[28px]">
+                    {connectorName(connector.name)}
+                  </h2>
+                </div>
+                <p className="text-base leading-[23px] text-soft">
+                  Searched live through a connector.{' '}
+                  {connector.sample && 'This one holds a sample of one person’s private notes.'}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-base leading-[23px] text-soft">
+            Every notch is a document. The tall ones match your search.
+          </p>
+        </section>
+
+        <div
+          className={`mt-10 grid gap-x-[72px] gap-y-12 ${
+            state.status === 'idle'
+              ? 'lg:grid-cols-2'
+              : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]'
+          }`}
+        >
+          {state.status !== 'idle' && <SearchResults state={state} />}
+          <div className={state.status === 'idle' ? 'contents' : 'space-y-10'}>
+            {!demo && questions.length > 0 && (
+              <section aria-labelledby="try">
+                <h2 id="try" className="heading mb-2 text-[26px] leading-[30px]">
+                  Try one of these
+                </h2>
+                <ul>
+                  {questions.map(({ line, question }) => (
+                    <li key={question} className="border-t border-rule">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          ask(question);
+                          router.push('/');
+                        }}
+                        className="flex w-full gap-3 py-2.5 text-left text-lg disabled:text-soft"
+                      >
+                        <Badge line={line} />
+                        <span className="link">{question}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <OwnNotes />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function OwnNotes() {
+  return (
+    <section aria-labelledby="own" className="min-w-0">
+      <h2 id="own" className="heading text-[26px] leading-[30px]">
+        Use it on your own notes
+      </h2>
+      <p className="mt-2 text-soft">
+        This public site has no accounts, so anything you connected here would be readable by every
+        visitor. Run your own copy and connect Obsidian or another search tool to it.
       </p>
-
-      {sources === 'loading' && <p className="mt-8 text-graphite">Loading the sources…</p>}
-      {sources === 'failed' && (
-        <p role="alert" className="mt-8 border-l-2 border-alert pl-3 text-ink">
-          Couldn’t load the list of sources. The server may be waking up, so try again in a minute.
-        </p>
-      )}
-      {typeof sources !== 'string' && (
-        <ul className="mt-8 border-b border-rule">
-          {sources.sources.map((entry) => (
-            <SourceRow
-              key={entry.source}
-              name={ABOUT[entry.source]?.name ?? entry.source}
-              detail={countLabel(entry.source, entry.documents)}
-              about={ABOUT[entry.source]?.about}
-              question={demo ? undefined : exampleFor(entry.source)}
-              disabled={busy}
-              onTry={tryIt}
-            />
-          ))}
-          {sources.connectors.map((connector) => (
-            <SourceRow
-              key={connector.name}
-              name={connectorName(connector.name)}
-              detail="Connector, searched live"
-              about={
-                connector.sample
-                  ? 'One person’s private notes, reached through a connector. This one is a sample vault.'
-                  : 'Reached through a connector you configured.'
-              }
-              question={
-                !demo && connector.sample && connector.name === 'obsidian'
-                  ? OBSIDIAN_QUESTION
-                  : undefined
-              }
-              disabled={busy}
-              onTry={tryIt}
-            />
-          ))}
-        </ul>
-      )}
-
-      <DocumentSearch />
-
-      <section aria-labelledby="connect-heading" className="mt-16 max-w-[70ch]">
-        <h2 id="connect-heading" className="font-serif text-2xl text-ink">
-          Connect your own
-        </h2>
-        <p className="mt-3 leading-relaxed text-graphite">
-          This public site has no accounts, so anything you connected here would be readable by
-          every visitor. To search your own notes, run your own copy. It works with MCP servers
-          whose search tool needs nothing more than a search phrase.
-        </p>
-        <ol className="mt-5 list-decimal space-y-4 pl-6 leading-relaxed text-ink marker:text-graphite">
+      <details className="mt-1">
+        <summary className="w-fit list-none py-2.5 font-bold [&::-webkit-details-marker]:hidden">
+          <span className="link">Show the setup steps</span>
+        </summary>
+        <ol className="list-decimal space-y-3 pt-1 pl-6">
           <li className="pl-1">
             Set it up on your computer by following{' '}
-            <a
-              href={`${REPO_URL}#run-it-locally`}
-              className="font-semibold text-annotation underline-offset-4 hover:underline"
-            >
-              the setup steps on GitHub
+            <a href={`${REPO_URL}#run-it-locally`} className="link font-bold">
+              the steps on GitHub
             </a>
             .
           </li>
           <li className="pl-1">
             For Obsidian, install its “Local REST API” plugin and{' '}
-            <a
-              href="https://docs.astral.sh/uv/"
-              className="font-semibold text-annotation underline-offset-4 hover:underline"
-            >
+            <a href="https://docs.astral.sh/uv/" className="link font-bold">
               uv
             </a>
             . Copy the key from the plugin’s settings into the <code>.env</code> file:
             <pre
               tabIndex={0}
               aria-label="Example settings"
-              className="mt-2 overflow-x-auto rounded-lg border border-rule bg-sheet p-4 text-sm leading-relaxed"
+              className="mt-2 overflow-x-auto bg-tint p-4 text-base leading-6"
             >
               <code>{ENV_EXAMPLE}</code>
             </pre>
           </li>
           <li className="pl-1">Restart the server. Your connector shows up in the list above.</li>
         </ol>
-        <p className="mt-5 leading-relaxed text-graphite">
-          Only the tools you name in <code>allowTools</code> can be used, so name search tools and
-          leave out anything that writes or deletes.
+        <p className="mt-3 text-soft">
+          It works with MCP servers whose search tool needs nothing more than a search phrase. Only
+          the tools you name in <code>allowTools</code> can be used, so name search tools and leave
+          out anything that writes or deletes.
         </p>
-      </section>
-    </div>
-  );
-}
-
-function SourceRow({
-  name,
-  detail,
-  about,
-  question,
-  disabled,
-  onTry,
-}: {
-  name: string;
-  detail: string;
-  about?: string;
-  question?: string;
-  disabled: boolean;
-  onTry: (question: string) => void;
-}) {
-  return (
-    <li className="grid gap-x-10 gap-y-3 border-t border-rule py-5 md:grid-cols-2">
-      <div>
-        <h2 className="text-lg font-semibold text-ink">
-          {name} <span className="ml-1 text-sm font-normal text-graphite">{detail}</span>
-        </h2>
-        {about && <p className="mt-1 text-graphite">{about}</p>}
-      </div>
-      {question && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onTry(question)}
-          className="group text-left disabled:opacity-50"
-        >
-          <span className="block text-sm font-semibold text-annotation group-hover:underline">
-            Ask this
-          </span>
-          <span className="font-serif text-lg leading-snug text-ink">{question}</span>
-        </button>
-      )}
-    </li>
+      </details>
+    </section>
   );
 }

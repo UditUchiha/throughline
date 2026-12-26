@@ -52,40 +52,13 @@ export interface DocumentMatch {
   docId: string | null;
 }
 
-/** One entry of `GET /agent/demo` — a run already captured to `fixtures/runs/`. */
-export interface DemoRun {
-  slug: string;
-  question: string;
-  label?: string;
-  capturedAt: string;
-  durationMs: number;
-  eventCount: number;
-}
-
 /** Hand-kept mirror of `src/common/types/trace.types.ts`, only the fields the UI reads. */
-export interface RunSpan {
-  spanId: string;
-  parentSpanId: string | null;
-  name: string;
-  kind: 'run' | 'node' | 'tool' | 'llm';
-  startedAt: string;
-  durationMs: number;
-  error: string | null;
-  attributes: Record<string, unknown>;
-}
-
 export interface StoredRun {
   question: string;
   startedAt: string;
   latencyMs: number;
   events: EmittedAgentEvent[];
   error: string | null;
-}
-
-/** `GET /agent/runs/:runId`: a finished live run and the timing of each step. */
-export interface RunTrace {
-  run: StoredRun;
-  spans: RunSpan[];
 }
 
 /** Keeps the HTTP status so the page can tell a rate limit (429) from a server that is down. */
@@ -113,16 +86,14 @@ export async function fetchExamples(signal?: AbortSignal): Promise<ExampleQuesti
   );
 }
 
-export async function fetchDemoRuns(signal?: AbortSignal): Promise<DemoRun[]> {
-  return (await getJson<{ runs?: DemoRun[] }>('/agent/demo', signal)).runs ?? [];
-}
-
 export function fetchSources(signal?: AbortSignal): Promise<SourcesResponse> {
   return getJson('/agent/sources', signal);
 }
 
-export function fetchRun(runId: string, signal?: AbortSignal): Promise<RunTrace> {
-  return getJson(`/agent/runs/${encodeURIComponent(runId)}`, signal);
+/** A finished live run. The API sends the timing of each step beside it, which nothing here reads. */
+export async function fetchRun(runId: string, signal?: AbortSignal): Promise<StoredRun> {
+  const path = `/agent/runs/${encodeURIComponent(runId)}`;
+  return (await getJson<{ run: StoredRun }>(path, signal)).run;
 }
 
 export async function searchDocuments(
@@ -133,14 +104,12 @@ export async function searchDocuments(
   return (await getJson<{ results: DocumentMatch[] }>(path, signal)).results;
 }
 
-/** Starts a run and yields its events. `demo` replays a recorded run with no model calls. */
+/** Starts a run and yields its events. */
 export async function* askStream(
   question: string,
-  options: { demo?: boolean; sessionId?: string; signal?: AbortSignal } = {},
+  options: { sessionId?: string; signal?: AbortSignal } = {},
 ): AsyncGenerator<EmittedAgentEvent> {
-  const url = `${API_URL}/agent/ask${options.demo ? '?demo=1' : ''}`;
-
-  const response = await fetch(url, {
+  const response = await fetch(`${API_URL}/agent/ask`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify({ question, sessionId: options.sessionId }),

@@ -16,6 +16,7 @@ export interface ToolCall {
   subQuestionId: string;
   tool: string;
   input: string;
+  startedAtMs: number;
   /** Null until the call finishes. */
   latencyMs: number | null;
   evidenceIds: string[];
@@ -26,6 +27,7 @@ export interface ToolCall {
 
 export interface Reflection {
   gapFound: boolean;
+  atMs: number;
 }
 
 /** Announced by `run_replayed`; its presence is what labels an answer as recorded. */
@@ -51,9 +53,11 @@ export interface RunView {
   /** Set only when `recall` rewrote the question. */
   resolvedQuestion: ResolvedQuestion | null;
   replay: ReplayInfo | null;
-  triage: { complexity: Complexity; reasoning: string } | null;
-  /** False when triage went straight to retrieval. */
-  planned: boolean;
+  /** Server clock at `run_started`. Every other `…AtMs` counts from it. */
+  originMs: number | null;
+  triage: { complexity: Complexity; reasoning: string; atMs: number } | null;
+  /** Null when triage went straight to retrieval. */
+  plannedAtMs: number | null;
   subQuestions: SubQuestion[];
   toolCalls: ToolCall[];
   evidence: Evidence[];
@@ -61,6 +65,7 @@ export interface RunView {
   memory: MemoryEntry[];
   /** Accumulated `token_delta` text; currently one delta carries the whole answer. */
   streamedText: string;
+  answeredAtMs: number | null;
   answer: AgentAnswer | null;
   citations: Citation[];
   usage: { inputTokens: number; outputTokens: number } | null;
@@ -78,14 +83,16 @@ export const emptyRun: RunView = {
   question: '',
   resolvedQuestion: null,
   replay: null,
+  originMs: null,
   triage: null,
-  planned: false,
+  plannedAtMs: null,
   subQuestions: [],
   toolCalls: [],
   evidence: [],
   reflections: [],
   memory: [],
   streamedText: '',
+  answeredAtMs: null,
   answer: null,
   citations: [],
   usage: null,
@@ -102,6 +109,7 @@ export function startRun(question: string): RunView {
 
 /** Pure and immutable: copying per event is cheap and never renders a half-applied event. */
 export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
+  const atMs = view.originMs === null ? 0 : Date.parse(event.ts) - view.originMs;
   switch (event.type) {
     case 'run_started':
       return {
@@ -109,6 +117,7 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
         status: 'streaming',
         runId: event.runId,
         question: event.question,
+        originMs: Date.parse(event.ts),
       };
 
     case 'run_replayed':
@@ -120,12 +129,15 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
       };
 
     case 'triage_done':
-      return { ...view, triage: { complexity: event.complexity, reasoning: event.reasoning } };
+      return {
+        ...view,
+        triage: { complexity: event.complexity, reasoning: event.reasoning, atMs },
+      };
 
     case 'plan_created':
       return {
         ...view,
-        planned: true,
+        plannedAtMs: atMs,
         subQuestions: mergeSubQuestions(view.subQuestions, event.subQuestions),
       };
 
@@ -152,6 +164,7 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
             subQuestionId: event.subQuestionId,
             tool: event.tool,
             input: event.input,
+            startedAtMs: atMs,
             latencyMs: null,
             evidenceIds: [],
             hop,
@@ -189,7 +202,7 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
     case 'reflect_done':
       return {
         ...view,
-        reflections: [...view.reflections, { gapFound: event.gapFound }],
+        reflections: [...view.reflections, { gapFound: event.gapFound, atMs }],
         subQuestions: mergeSubQuestions(view.subQuestions, event.followUps),
       };
 
@@ -207,7 +220,11 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
       };
 
     case 'token_delta':
-      return { ...view, streamedText: view.streamedText + event.text };
+      return {
+        ...view,
+        streamedText: view.streamedText + event.text,
+        answeredAtMs: view.answeredAtMs ?? atMs,
+      };
 
     case 'run_finished':
       return {
@@ -221,6 +238,7 @@ export function applyEvent(view: RunView, event: EmittedAgentEvent): RunView {
         models: event.models ?? [],
         // A run that emitted no `token_delta` still has to show its answer.
         streamedText: view.streamedText || event.answer.text,
+        answeredAtMs: view.answeredAtMs ?? atMs,
       };
 
     case 'run_failed':
