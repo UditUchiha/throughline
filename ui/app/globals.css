@@ -1,68 +1,127 @@
 @import 'tailwindcss';
 
 /*
- * Paper, ink and a highlighter: the page is something you read and check, so it
- * borrows the tools people check documents with. Blue ink marks what can be acted
- * on (citations, links, the ask button); yellow marks the sentence a claim rests on.
- * Everything else stays out of the way.
+ * A line map. "Through line" is a railway term, and a run has that shape: a question leaves,
+ * splits into searches, stops at documents and rejoins at the answer. Colour means one thing
+ * only, which source something came from. Yellow is the sign overhead and the sentence a claim
+ * rests on. Black is the assistant itself.
  */
 :root {
   color-scheme: light;
 
-  --paper: #f6f7f9;
-  --sheet: #ffffff;
-  --ink: #1a2233;
-  --graphite: #535c6b;
-  --rule: #d9dee6;
-  --annotation: #2f45b5;
-  --on-annotation: #ffffff;
-  --highlight: #ffe45c;
-  --highlight-ink: #1a2233;
-  --alert: #a3261b;
+  --ground: #ffffff;
+  --tint: #eef0f2;
+  --ink: #000000;
+  --on-ink: #ffffff;
+  --soft: #51565c;
+  --rule: #c9cdd2;
+  --track: #d9dce0;
+  --idle: #b3b8be;
 
-  --mail: #8a5300;
-  --chat: #0c6b72;
-  --notes: #6a3d9e;
+  --sign: #ffcb05;
+  --on-sign: #000000;
+  --sign-soft: #3d3300;
+  --mark: #ffcb05;
+
+  /* The departures board stays black at night. */
+  --board-soft: #d5d8dc;
+  --board-rule: #4a4a4a;
+
+  /* Checked as a set for colour-blind readers, on this ground. */
+  --mail: #1048c4;
+  --chat: #d43c0a;
+  --notes: #00806a;
+  --on-line: #ffffff;
 }
 
+/* At night the sign is switched off: black, with its lettering lit. */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
 
-    --paper: #171c27;
-    --sheet: #1d2330;
-    --ink: #e7eaf0;
-    --graphite: #a2aaba;
-    --rule: #323a4a;
-    --annotation: #9db0ff;
-    --on-annotation: #121725;
-    --highlight: #e6c63a;
-    --highlight-ink: #171c27;
-    --alert: #ff8f80;
+    --ground: #14171a;
+    --tint: #1f2429;
+    --ink: #f4f5f6;
+    --on-ink: #14171a;
+    --soft: #aeb5bc;
+    --rule: #3b434a;
+    --track: #363d44;
+    --idle: #6b747d;
 
-    --mail: #e3b25f;
-    --chat: #67c8cf;
-    --notes: #c4a2f0;
+    --sign: #000000;
+    --on-sign: #ffcb05;
+    --sign-soft: #d8bd59;
+
+    --mail: #5b8cff;
+    --chat: #f2662e;
+    --notes: #1fa98a;
+    --on-line: #000000;
   }
 }
 
 @theme inline {
-  --color-paper: var(--paper);
-  --color-sheet: var(--sheet);
+  --color-ground: var(--ground);
+  --color-tint: var(--tint);
   --color-ink: var(--ink);
-  --color-graphite: var(--graphite);
+  --color-on-ink: var(--on-ink);
+  --color-soft: var(--soft);
   --color-rule: var(--rule);
-  --color-annotation: var(--annotation);
-  --color-on-annotation: var(--on-annotation);
-  --color-highlight: var(--highlight);
-  --color-highlight-ink: var(--highlight-ink);
-  --color-alert: var(--alert);
-  --color-mail: var(--mail);
-  --color-chat: var(--chat);
-  --color-notes: var(--notes);
+  --color-track: var(--track);
+  --color-idle: var(--idle);
+  --color-sign: var(--sign);
+  --color-on-sign: var(--on-sign);
+  --color-sign-soft: var(--sign-soft);
+  --color-mark: var(--mark);
+  --color-board-soft: var(--board-soft);
+  --color-board-rule: var(--board-rule);
+  --color-line: var(--line);
+  --color-on-line: var(--on-line);
 
-  --font-serif: var(--font-newsreader), 'Iowan Old Style', Georgia, serif;
-  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-sofia), ui-sans-serif, system-ui, sans-serif;
+  --font-head: var(--font-sofia-condensed), var(--font-sofia), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Which line something is on. Everything drawn in `--line` inside it takes that colour. */
+.on-mail {
+  --line: var(--mail);
+}
+.on-chat {
+  --line: var(--chat);
+}
+.on-notes {
+  --line: var(--notes);
+}
+.on-all {
+  --line: var(--ink);
+  --on-line: var(--on-ink);
+}
+
+@utility wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 80rem;
+  padding-inline: 1.25rem;
+  @variant md {
+    padding-inline: 4rem;
+  }
+}
+
+@utility heading {
+  font-family: var(--font-head);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+/* A quiet link or text button: the underline is what says it can be pressed. */
+@utility link {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 @layer base {
@@ -72,77 +131,188 @@
   }
 
   body {
-    background: var(--paper);
+    background: var(--ground);
     color: var(--ink);
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--annotation) 22%, transparent);
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
   button:not(:disabled),
-  summary,
-  label:has(> input:not(:disabled)) {
+  summary {
     cursor: pointer;
   }
 
   :focus-visible {
-    outline: 2px solid var(--annotation);
-    outline-offset: 2px;
-    border-radius: 2px;
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
   }
 }
 
-/*
- * The supporting sentence. Drawn as a background gradient rather than a colour so
- * it can sweep left to right when a source opens.
- */
-.highlight {
-  background-image: linear-gradient(
-    transparent 12%,
-    color-mix(in oklab, var(--highlight) 75%, transparent) 12%,
-    color-mix(in oklab, var(--highlight) 75%, transparent) 92%,
-    transparent 92%
-  );
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  color: var(--highlight-ink);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  padding-inline: 0.1em;
+@layer components {
+  /* A stop on a line. */
+  .station {
+    box-sizing: border-box;
+    display: inline-block;
+    min-width: 28px;
+    height: 28px;
+    padding-inline: 5px;
+    border: 4px solid var(--line);
+    border-radius: 14px;
+    background: var(--ground);
+    color: var(--ink);
+    font: 800 16px/20px var(--font-sans);
+    text-align: center;
+  }
+  .station[aria-pressed='true'],
+  .station.here,
+  button.station:hover {
+    background: var(--line);
+    color: var(--on-line);
+  }
+
+  .node {
+    position: absolute;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    border: 6px solid var(--ink);
+    border-radius: 50%;
+    background: var(--ground);
+  }
+  .node.last {
+    width: 34px;
+    height: 34px;
+    border-width: 8px;
+    background: var(--mark);
+  }
+
+  /* One notch for each document; the tall ones have been read. */
+  .strip {
+    display: flex;
+    align-items: center;
+    width: max-content;
+    height: 30px;
+    background: linear-gradient(var(--line), var(--line)) no-repeat 0 50% / 100% 8px;
+  }
+  .strip i {
+    flex: none;
+    width: 1.5px;
+    height: 8px;
+    margin-inline: calc((var(--pitch) - 1.5px) / 2);
+    background: var(--ground);
+    transition: height 200ms ease-out;
+  }
+  .strip i.read,
+  .strip i.cited {
+    width: max(2.5px, calc(var(--pitch) - 1.5px));
+    height: 20px;
+    margin-inline: calc((var(--pitch) - max(2.5px, var(--pitch) - 1.5px)) / 2);
+    background: var(--line);
+  }
+  .strip i.cited {
+    height: 30px;
+    background: var(--ink);
+  }
+
+  .track {
+    fill: none;
+    stroke: var(--line);
+    stroke-width: 9;
+    stroke-linejoin: round;
+  }
+  .track.ahead {
+    stroke: var(--track);
+  }
+  /* A train on a line that has not arrived yet. */
+  .train {
+    fill: none;
+    stroke: var(--line);
+    stroke-width: 9;
+    stroke-dasharray: 14 100;
+    animation: run 1100ms linear infinite;
+  }
+  .rail {
+    position: absolute;
+    width: 8px;
+    background: var(--line);
+  }
+  .rail.ahead {
+    background: repeating-linear-gradient(to bottom, var(--line) 0 12px, var(--track) 12px 30px) 0
+      0 / 8px 30px;
+    animation: down 700ms linear infinite;
+  }
+
+  /* The claim whose source is open. */
+  .claim {
+    text-decoration: underline;
+    text-decoration-color: var(--line);
+    text-decoration-thickness: 4px;
+    text-underline-offset: 5px;
+    text-decoration-skip-ink: none;
+  }
+
+  /* The sentence a claim rests on. A gradient, so it can sweep across when a source opens. */
+  .mark {
+    padding: 2px 3px;
+    background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%;
+    color: #000000;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .sweep {
+    animation: sweep 280ms cubic-bezier(0.3, 0.6, 0.2, 1) 300ms backwards;
+  }
+  .draw {
+    stroke-dasharray: 1;
+    animation: draw 360ms cubic-bezier(0.3, 0.6, 0.2, 1) backwards;
+  }
+  .fade {
+    animation: fade 200ms ease-out backwards;
+  }
+  /* The start page's figure draws itself once, in this order. */
+  .pop {
+    animation: fade 200ms ease-out 1150ms backwards;
+  }
+  .pop-late {
+    animation: fade 200ms ease-out 1850ms backwards;
+  }
+  .sheet {
+    animation: sheet 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
 }
 
-.highlight-sweep {
-  animation: sweep 650ms cubic-bezier(0.3, 0.6, 0.2, 1) both;
-}
-
-@keyframes sweep {
+@keyframes run {
   from {
-    background-size: 0% 100%;
+    stroke-dashoffset: 14;
   }
   to {
-    background-size: 100% 100%;
+    stroke-dashoffset: -100;
   }
 }
-
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
+@keyframes down {
+  to {
+    background-position: 0 30px;
   }
 }
-
-.working {
-  animation: breathe 1.4s ease-in-out infinite;
+@keyframes sweep {
+  from {
+    background-size: 0 100%;
+  }
 }
-
-.sheet {
-  animation: sheet 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
-
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes sheet {
   from {
     transform: translateY(100%);
@@ -150,9 +320,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet,
-  .highlight-sweep,
-  .working {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

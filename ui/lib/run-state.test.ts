@@ -59,7 +59,7 @@ describe('applyEvent over recorded runs', () => {
   it('shows the second hop as a distinct round with its own reflection', () => {
     const view = replay('second-hop-board-outcomes');
 
-    expect(view.planned).toBe(true);
+    expect(view.plannedAtMs).not.toBeNull();
     expect(view.triage?.complexity).toBe('complex');
     expect(view.toolCalls.some((call) => call.hop > 0)).toBe(true);
     expect(view.reflections.some((reflection) => reflection.gapFound)).toBe(true);
@@ -70,7 +70,7 @@ describe('applyEvent over recorded runs', () => {
     const view = replay('simple-tariq-start');
 
     // No `plan_created` arrives; `tool_started` synthesises the sub-question.
-    expect(view.planned).toBe(false);
+    expect(view.plannedAtMs).toBeNull();
     expect(view.triage?.complexity).toBe('simple');
     expect(view.subQuestions).toHaveLength(1);
     expect(view.subQuestions[0].status).toBe('done');

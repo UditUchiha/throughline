@@ -1,76 +1,112 @@
 'use client';
 
-import Link from 'next/link';
-import { useAsk } from '@/components/AskProvider';
 import { AskForm } from '@/components/AskForm';
-import { ExampleAnswer } from '@/components/ExampleAnswer';
-import { ConnectionNotice, RunFailedNotice, WakingNotice } from '@/components/Notice';
-import { QuestionPicker, TryNext } from '@/components/QuestionPicker';
+import { useAsk } from '@/components/AskProvider';
+import { QuestionKinds } from '@/components/QuestionKinds';
+import { RecordedBoard } from '@/components/RecordedBoard';
 import { Result } from '@/components/Result';
-import { API_URL } from '@/lib/api';
-import { sourcesSentence } from '@/lib/sources';
+import { SignOpening } from '@/components/Sign';
+import { StartFigure } from '@/components/StartFigure';
+import { IS_LOCAL_API, Stopped } from '@/components/Stopped';
+import { RECORDINGS } from '@/lib/recordings';
 
 export default function AskPage() {
-  const { view, waking, connectionError, sources, demo, newConversation } = useAsk();
+  const { view, waking, connectionError, followUp, stop, ask, play, newConversation } = useAsk();
 
-  const notices = (waking || connectionError || view.error) && (
-    <div className="mt-4 max-w-[62ch] space-y-2">
-      {waking && !connectionError && <WakingNotice apiUrl={API_URL} />}
-      {connectionError && (
-        <ConnectionNotice
-          apiUrl={API_URL}
-          status={connectionError.status}
-          message={connectionError.message}
-        />
-      )}
-      {view.error && !connectionError && <RunFailedNotice error={view.error} replay={demo} />}
-    </div>
-  );
-
-  if (view.status !== 'idle') {
+  if (view.status === 'idle') {
     return (
       <>
-        {notices}
-        {/* Keyed per run, so a followed citation or an open passage does not leak into the next. */}
-        <Result key={view.startedAtMs} view={view} onNewConversation={newConversation} />
-        <div className="mt-16 max-w-[62ch]">
-          <AskForm />
-          {view.status !== 'failed' && <TryNext />}
+        <SignOpening
+          large
+          title="Follow every answer back to the words it came from"
+          about="throughline searches a made-up company’s email, chat and notes, then writes an answer. Pick any claim and it shows you the sentence behind it."
+        >
+          <div>
+            <AskForm label="Ask about Lumen Labs" />
+            <p role="status" className="text-base leading-[23px] font-bold">
+              {serverNews(waking, connectionError !== null)}
+            </p>
+          </div>
+        </SignOpening>
+        <div className="wrap mt-9">
+          <StartFigure />
+          <div className="mt-13">
+            <RecordedBoard title="Recorded answers" />
+          </div>
+          <QuestionKinds />
         </div>
-        {/* A failed run points at the recorded answers, so they have to be on the page. */}
-        {view.status === 'failed' && <QuestionPicker />}
       </>
     );
   }
 
+  const answered = view.answer !== null || view.streamedText !== '';
+  // Until the first event, a slow start is the server waking up.
+  const asleep = waking && view.status === 'streaming' && view.runId === null;
+  const stopped = asleep || (view.status === 'failed' && !answered);
+  const recording = RECORDINGS.find(({ slug }) => slug === view.replay?.slug);
+
   return (
     <>
-      <div className="mt-6 grid gap-12 sm:mt-10 lg:grid-cols-[minmax(0,62ch)_minmax(0,1fr)] lg:gap-16">
-        <div>
-          <h1 className="font-serif text-4xl leading-[1.1] text-balance text-ink sm:text-5xl">
-            Ask a company’s email, chat and notes
-          </h1>
-          <p className="mt-4 text-lg leading-relaxed text-graphite">
-            Lumen Labs is a made-up company. Pick a question about it below, or write your own. You
-            get an answer with the exact passages it came from.
-          </p>
-          <div className="mt-7">
-            <AskForm />
-          </div>
-          {notices}
-          <p className="mt-4 text-sm text-graphite">
-            {sourcesSentence(sources)}{' '}
-            <Link
-              href="/sources"
-              className="font-semibold text-annotation underline-offset-4 hover:underline"
-            >
-              See the sources
-            </Link>
-          </p>
+      {/* Keyed per run, so an open source or a chosen tab does not leak into the next. */}
+      <Result
+        key={view.startedAtMs}
+        view={view}
+        stopped={stopped && <Stopped failure={connectionError} />}
+        onStop={stop}
+        actions={
+          <>
+            {recording && (
+              <button
+                type="button"
+                onClick={() => play(recording)}
+                className="link min-h-11 font-bold"
+              >
+                Play it again
+              </button>
+            )}
+            {followUp && (
+              <button type="button" onClick={newConversation} className="link min-h-11 font-bold">
+                Start a new conversation
+              </button>
+            )}
+          </>
+        }
+        below={
+          <>
+            {view.status === 'failed' && (
+              <p role="alert" className="mb-6 text-lg">
+                <strong>This answer is cut short.</strong>{' '}
+                {view.error === 'Stopped.' ? 'You stopped it.' : view.error}{' '}
+                <button
+                  type="button"
+                  onClick={() => ask(view.question)}
+                  className="link min-h-11 font-bold"
+                >
+                  Try again
+                </button>
+              </p>
+            )}
+            <AskForm label={followUp ? 'Ask a follow-up' : 'Ask another question'} />
+          </>
+        }
+      />
+      {view.status !== 'streaming' && (
+        <div className="wrap mt-14">
+          <RecordedBoard
+            title={stopped ? 'Recorded answers, ready now' : 'More recorded answers'}
+            short
+          />
         </div>
-        <ExampleAnswer />
-      </div>
-      <QuestionPicker />
+      )}
     </>
   );
+}
+
+function serverNews(waking: boolean, unreachable: boolean): string {
+  if (unreachable)
+    return 'Can’t reach the server right now. The recorded answers below still play.';
+  if (!waking) return '';
+  return IS_LOCAL_API
+    ? 'Waiting for the local API to answer.'
+    : 'The server is waking up, which takes up to a minute. You can ask now.';
 }

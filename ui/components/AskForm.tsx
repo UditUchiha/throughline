@@ -3,15 +3,25 @@
 import { useEffect, useRef } from 'react';
 import { useAsk } from './AskProvider';
 
-export function AskForm() {
-  const { question, setQuestion, busy, stop, ask, followUp, view, demo, leaveDemo } = useAsk();
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const ready = !busy && question.trim().length >= 3;
+/** A field with its button, in the colour of whatever it sits on. */
+export const FIELD_BOX =
+  'flex border-4 border-current focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-current';
+export const FIELD =
+  'min-h-[52px] min-w-0 flex-1 bg-ground px-4 text-[17px] text-ink focus-visible:outline-none md:text-[19px]';
+export const FIELD_BUTTON = 'flex-none bg-current px-5 text-[19px] font-bold md:px-8';
+
+export function AskForm({ label }: { label: string }) {
+  const { question, setQuestion, busy, ask, demo, leaveDemo } = useAsk();
+  const input = useRef<HTMLTextAreaElement>(null);
 
   const submit = () => {
-    if (!ready) return;
-    ask(question, false);
+    if (busy || question.trim().length < 3) {
+      input.current?.focus();
+      return;
+    }
+    ask(question);
     setQuestion('');
+    window.scrollTo({ top: 0 });
   };
 
   // "/" jumps to the question box from anywhere that is not already a text field.
@@ -21,7 +31,7 @@ export function AskForm() {
       const target = event.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
       event.preventDefault();
-      inputRef.current?.focus();
+      input.current?.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -29,21 +39,16 @@ export function AskForm() {
 
   // Grows with the question instead of scrolling inside a one-line box.
   useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.style.height = 'auto';
-    input.style.height = `${input.scrollHeight}px`;
+    if (!input.current) return;
+    input.current.style.height = 'auto';
+    input.current.style.height = `${input.current.scrollHeight}px`;
   }, [question]);
 
   if (demo) {
     return (
-      <p className="rounded-lg border border-rule bg-sheet px-4 py-3 text-graphite">
+      <p>
         This link shows recorded answers only.{' '}
-        <button
-          type="button"
-          onClick={leaveDemo}
-          className="font-semibold text-annotation underline-offset-4 hover:underline"
-        >
+        <button type="button" onClick={leaveDemo} className="link min-h-11 font-bold">
           Ask your own question
         </button>
       </p>
@@ -57,13 +62,13 @@ export function AskForm() {
         submit();
       }}
     >
-      <label htmlFor="question" className="sr-only">
-        Your question
+      <label htmlFor="question" className="mb-2 block text-lg leading-6 font-bold">
+        {label}
       </label>
-      <div className="flex items-end gap-3 rounded-lg border border-graphite bg-sheet py-2 pr-2 pl-4 focus-within:border-annotation focus-within:ring-1 focus-within:ring-annotation">
+      <div className={FIELD_BOX}>
         <textarea
           id="question"
-          ref={inputRef}
+          ref={input}
           rows={1}
           // The API refuses anything longer.
           maxLength={600}
@@ -76,36 +81,14 @@ export function AskForm() {
               submit();
             }
           }}
-          placeholder={
-            followUp
-              ? 'Ask a follow-up question'
-              : view.status === 'idle'
-                ? 'Ask about Lumen Labs'
-                : 'Ask another question'
-          }
-          className="min-h-10 flex-1 resize-none bg-transparent py-1.5 font-serif text-xl leading-snug text-ink placeholder:text-graphite focus:outline-none sm:text-2xl"
+          className={`${FIELD} resize-none py-[13px] leading-[26px]`}
         />
-        {busy ? (
-          <button
-            type="button"
-            onClick={stop}
-            className="h-10 shrink-0 rounded-md border border-ink px-4 text-sm font-semibold text-ink hover:bg-ink hover:text-paper"
-          >
-            Stop
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!ready}
-            className="h-10 shrink-0 rounded-md bg-annotation px-5 text-sm font-semibold text-on-annotation disabled:opacity-40"
-          >
-            Ask
-          </button>
-        )}
+        <button type="submit" className={FIELD_BUTTON}>
+          <span className="text-on-ink">Ask</span>
+        </button>
       </div>
-
-      <p className="mt-2 text-sm text-graphite">
-        Live answers take about 20 seconds. You can ask 5 every 10 minutes.
+      <p className="mt-2 text-base leading-[23px]">
+        Takes about 20 seconds. You can ask 5 every 10 minutes.
       </p>
     </form>
   );

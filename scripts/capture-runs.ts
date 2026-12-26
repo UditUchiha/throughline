@@ -10,7 +10,7 @@
  *   pnpm capture:runs --list          # show the catalogue, spend nothing
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 interface CaptureTarget {
@@ -72,6 +72,8 @@ const only = args.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 const port = process.env.PORT ?? '5000';
 const baseUrl = `http://localhost:${port}`;
 const outDir = process.env.DEMO_RUNS_PATH ?? './fixtures/runs';
+/** The UI ships its own copies, so they play while the API is asleep. */
+const uiDir = './ui/public/recordings';
 
 async function captureOne(target: CaptureTarget): Promise<EmittedEvent[]> {
   const response = await fetch(`${baseUrl}/agent/ask`, {
@@ -171,6 +173,7 @@ async function main(): Promise<void> {
           2,
         )}\n`,
       );
+      cpSync(path, join(uiDir, `${target.slug}.json`));
 
       console.log(describe(events));
       if (runFailed) {

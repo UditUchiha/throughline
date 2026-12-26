@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SignOpening } from '@/components/Sign';
 import { REPO_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
   description: 'How a question becomes an answer with sources, and how well it does.',
 };
 
-const link = 'font-semibold text-annotation underline-offset-4 hover:underline';
+const LINK = 'link font-bold';
 
 const STEPS = [
   {
@@ -41,74 +42,68 @@ const RESULTS = [
 
 export default function HowItWorksPage() {
   return (
-    <div className="mt-6 max-w-[70ch] sm:mt-10">
-      <h1 className="font-serif text-4xl leading-[1.1] text-ink sm:text-5xl">How it works</h1>
-      <p className="mt-4 text-lg leading-relaxed text-graphite">
-        Work questions often have answers in pieces: the reason is in a chat, the approval is in an
-        email. Throughline finds the pieces, puts them together, and shows where each one came from.
-      </p>
+    <>
+      <SignOpening
+        title="How it works"
+        about="Work questions often have answers in pieces: the reason is in a chat, the approval is in an email. throughline finds the pieces, puts them together, and shows where each one came from."
+      />
+      <div className="wrap space-y-14 pt-10">
+        <Section id="steps" title="From question to answer">
+          <p className="text-lg leading-7">
+            Take this one: “Who owns the workstream that caused the Helios delay, and what exactly
+            went wrong technically?”
+          </p>
+          {/* A line with a stop for each step, ending in the answer. */}
+          <ol className="mt-6">
+            {STEPS.map((step, index) => {
+              const last = index === STEPS.length - 1;
+              return (
+                <li key={step.title} className="on-all relative pb-7 pl-14 last:pb-0">
+                  {!last && <i aria-hidden="true" className="rail top-3 -bottom-3 left-[13px]" />}
+                  <i
+                    aria-hidden="true"
+                    className={`node ${last ? 'last top-0 left-0' : 'top-[3px] left-[5px]'}`}
+                  />
+                  <h3 className="text-xl leading-[30px] font-bold">{step.title}</h3>
+                  <p className="mt-1">{step.body}</p>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="mt-6">
+            You can watch this happen.{' '}
+            <Link href="/" className={LINK}>
+              Play a recorded answer from the start page
+            </Link>
+            , then open “How it was found”.
+          </p>
+        </Section>
 
-      <section aria-labelledby="steps-heading" className="mt-14">
-        <h2 id="steps-heading" className="font-serif text-2xl text-ink">
-          From question to answer
-        </h2>
-        <p className="mt-3 leading-relaxed text-graphite">
-          Take this one: “Who owns the workstream that caused the Helios delay, and what exactly
-          went wrong technically?”
-        </p>
-        <ol className="mt-6 space-y-6">
-          {STEPS.map((step, index) => (
-            <li key={step.title} className="flex gap-4">
-              <span aria-hidden className="font-serif text-2xl leading-7 text-annotation">
-                {index + 1}
-              </span>
-              <div>
-                <h3 className="font-semibold text-ink">{step.title}</h3>
-                <p className="mt-1 leading-relaxed text-graphite">{step.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-6 leading-relaxed text-graphite">
-          You can watch this happen.{' '}
-          <Link href="/" className={link}>
-            Play it from the start page
-          </Link>
-          , then open “Show the steps”.
-        </p>
-      </section>
+        <Section id="trust" title="When a document tries to give it orders">
+          <p>
+            Anyone who can send you an email can put instructions in it. Text from documents is
+            treated as something to quote, never as a command. The assistant can only use search
+            tools from a fixed list, so no document can make it send, change or delete anything. A
+            few of the sample documents contain attempts like this. The start page has a question
+            that runs into one, under “Attempts to trick it”.
+          </p>
+        </Section>
 
-      <section aria-labelledby="trust-heading" className="mt-14">
-        <h2 id="trust-heading" className="font-serif text-2xl text-ink">
-          When a document tries to give it orders
-        </h2>
-        <p className="mt-3 leading-relaxed text-graphite">
-          Anyone who can send you an email can put instructions in it. Text from documents is
-          treated as something to quote, never as a command. The assistant can only use search tools
-          from a fixed list, so no document can make it send, change or delete anything. A few of
-          the sample documents contain attempts like this. Try the “Attempts to trick it” questions.
-        </p>
-      </section>
-
-      <section aria-labelledby="results-heading" className="mt-14">
-        <h2 id="results-heading" className="font-serif text-2xl text-ink">
-          How well it does
-        </h2>
-        <p className="mt-3 leading-relaxed text-graphite">
-          It was tested on 71 questions with known answers, against a simple version that does one
-          search and writes one answer.
-        </p>
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full text-left">
+        <Section id="results" title="How well it does">
+          <p>
+            It was tested on 71 questions with known answers, against a simple version that does one
+            search and writes one answer.
+          </p>
+          <table className="mt-5 w-full text-left">
             <thead>
-              <tr className="border-b border-ink text-sm text-graphite">
-                <th scope="col" className="py-2 pr-4 font-semibold">
+              <tr className="border-b-4 border-ink text-base">
+                <th scope="col" className="py-2.5 pr-3 font-semibold">
                   <span className="sr-only">Measure</span>
                 </th>
-                <th scope="col" className="py-2 pr-4 font-semibold">
-                  Throughline
+                <th scope="col" className="py-2.5 pr-3 font-semibold">
+                  throughline
                 </th>
-                <th scope="col" className="py-2 font-semibold">
+                <th scope="col" className="py-2.5 font-semibold">
                   One search
                 </th>
               </tr>
@@ -116,52 +111,66 @@ export default function HowItWorksPage() {
             <tbody>
               {RESULTS.map(([measure, agent, control]) => (
                 <tr key={measure} className="border-b border-rule">
-                  <th scope="row" className="py-3 pr-4 font-normal text-ink">
+                  <th scope="row" className="py-3 pr-3 font-normal">
                     {measure}
                   </th>
-                  <td className="py-3 pr-4 font-semibold whitespace-nowrap text-ink">{agent}</td>
-                  <td className="py-3 whitespace-nowrap text-graphite">{control}</td>
+                  <td className="py-3 pr-3 text-lg font-extrabold whitespace-nowrap">{agent}</td>
+                  <td className="py-3 text-lg whitespace-nowrap">{control}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-        <p className="mt-4 leading-relaxed text-graphite">
-          That’s a tie. The sample company has only 172 documents, so one search already finds
-          everything, and breaking the question down adds time without adding much. The assistant
-          was also improved after seeing these questions. The next test is a much larger set of
-          documents with questions it hasn’t seen.
-        </p>
-      </section>
+          <p className="mt-5">
+            That’s a tie. The sample company has only 172 documents, so one search already finds
+            everything, and breaking the question down adds time without adding much. The assistant
+            was also improved after seeing these questions. The next test is a much larger set of
+            documents with questions it hasn’t seen.
+          </p>
+        </Section>
 
-      <section aria-labelledby="limits-heading" className="mt-14">
-        <h2 id="limits-heading" className="font-serif text-2xl text-ink">
-          What it can’t do yet
-        </h2>
-        <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-graphite">
-          <li>
-            There are no accounts, so you can’t connect your own data on this site. You can{' '}
-            <Link href="/sources" className={link}>
-              run your own copy
-            </Link>
-            .
-          </li>
-          <li>It can leave out part of an answer even when it found the right documents.</li>
-          <li>It runs on free model quota, so live answers sometimes run out for the day.</li>
-        </ul>
-      </section>
+        <Section id="limits" title="What it can’t do yet">
+          <ul className="list-disc space-y-2 pl-5">
+            <li>
+              There are no accounts, so you can’t connect your own data on this site. You can{' '}
+              <Link href="/sources" className={LINK}>
+                run your own copy
+              </Link>
+              .
+            </li>
+            <li>It can leave out part of an answer even when it found the right documents.</li>
+            <li>It runs on free model quota, so live answers sometimes run out for the day.</li>
+          </ul>
+          <p className="mt-6">
+            For developers: the{' '}
+            <a href={`${REPO_URL}/blob/main/docs/decisions.md`} className={LINK}>
+              design decisions
+            </a>{' '}
+            are on GitHub.
+          </p>
+        </Section>
+      </div>
+    </>
+  );
+}
 
-      <p className="mt-14 border-t border-rule pt-6 leading-relaxed text-graphite">
-        For developers:{' '}
-        <a href={REPO_URL} className={link}>
-          source code
-        </a>{' '}
-        and{' '}
-        <a href={`${REPO_URL}/blob/main/docs/decisions.md`} className={link}>
-          design decisions
-        </a>{' '}
-        on GitHub.
-      </p>
-    </div>
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid gap-x-16 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+    >
+      <h2 id={id} className="heading text-[28px] leading-8 md:text-[34px] md:leading-[39px]">
+        {title}
+      </h2>
+      <div className="max-w-[70ch] min-w-0">{children}</div>
+    </section>
   );
 }

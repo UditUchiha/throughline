@@ -71,6 +71,9 @@ author, audience). Use `/add-fact` to extend the ledger.
   `GET /agent/runs/:runId`.
   Nothing pins it, so keep `QuestionCategory` and `CorpusSource` open: an unknown value renders
   with its raw name.
+- `ui/public/recordings/` holds copies of `fixtures/runs/`, played without the API.
+  `pnpm capture:runs` writes both; `ui/lib/recordings.test.ts` then fails until the figures in
+  `ui/lib/recordings.ts` match the new recordings.
 
 Traps:
 - `sessionId` comes from the server's `run_started`; the UI never mints one. Replays must not
