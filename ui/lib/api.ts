@@ -53,10 +53,27 @@ export interface DocumentMatch {
 }
 
 /** Hand-kept mirror of `src/common/types/trace.types.ts`, only the fields the UI reads. */
+export interface RunSpan {
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  kind: 'run' | 'node' | 'tool' | 'llm';
+  startedAt: string;
+  durationMs: number;
+  error: string | null;
+  attributes: Record<string, unknown>;
+}
+
 export interface StoredRun {
+  runId: string;
   question: string;
   startedAt: string;
+  status: 'finished' | 'failed';
   latencyMs: number;
+  answer: { text: string } | null;
+  usage: { inputTokens: number; outputTokens: number };
+  costUsd: number | null;
+  models: string[];
   events: EmittedAgentEvent[];
   error: string | null;
 }
@@ -90,10 +107,12 @@ export function fetchSources(signal?: AbortSignal): Promise<SourcesResponse> {
   return getJson('/agent/sources', signal);
 }
 
-/** A finished live run. The API sends the timing of each step beside it, which nothing here reads. */
-export async function fetchRun(runId: string, signal?: AbortSignal): Promise<StoredRun> {
-  const path = `/agent/runs/${encodeURIComponent(runId)}`;
-  return (await getJson<{ run: StoredRun }>(path, signal)).run;
+/** `GET /agent/runs/:runId`: a finished live run, with the timing of each step beside it. */
+export function fetchRun(
+  runId: string,
+  signal?: AbortSignal,
+): Promise<{ run: StoredRun; spans: RunSpan[] }> {
+  return getJson(`/agent/runs/${encodeURIComponent(runId)}`, signal);
 }
 
 export async function searchDocuments(

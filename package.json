@@ -25,6 +25,7 @@
     "eval": "node --env-file-if-exists=.env -r ts-node/register evals/run-evals.ts",
     "eval:compare": "node -r ts-node/register evals/compare.ts",
     "eval:judge-agreement": "node --env-file-if-exists=.env -r ts-node/register evals/judge-agreement.ts",
+    "export:runs": "node scripts/export-runs.mjs",
     "check:conventions": "node scripts/check-conventions.mjs"
   },
   "dependencies": {

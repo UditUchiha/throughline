@@ -19,6 +19,7 @@ gathers evidence across sources, answers with citations. Design rationale lives 
 | Validate the judge | `pnpm eval:judge-agreement` (20 model calls) |
 | Stale-claim scan | `pnpm scan:conflicts` (one model call per document; `--docs=` to narrow) |
 | Re-record demo fixtures | `pnpm capture:runs` (server must be running) |
+| Rebuild the Runs page data | `pnpm export:runs <db...>` (read-only; keeps only questions in `corpus/questions.yaml`) |
 | Rebuild the index keyless | `EMBEDDING_PROVIDER=precomputed pnpm corpus:index` (**deletes `DATABASE_PATH` first**) |
 | Is the vector artifact current? | `pnpm corpus:vectors --check` · regenerate with `--from-index` |
 

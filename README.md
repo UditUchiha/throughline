@@ -47,6 +47,11 @@ Each step streams as a server-sent event. The UI renders the answer with each so
 the sentence it supports. Every live run is stored with the timing of each model call and search;
 the History page lists the runs asked from that browser and shows where the time went.
 
+The Runs page opens up 139 saved test runs, so it works without a model or a key: every step,
+search and model call on one timeline, filters for failed and slow runs, and two runs of the
+same question side by side. `pnpm export:runs <database files>` rebuilds that data, and keeps only
+questions from the public test set.
+
 The reasoning behind the main choices (one client for every vendor, SQLite instead of
 Postgres, how injection is handled, why the Docker build needs no API key) is in
 [`docs/decisions.md`](docs/decisions.md).
