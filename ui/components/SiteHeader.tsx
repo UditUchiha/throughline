@@ -8,6 +8,7 @@ const PAGES = [
   { href: '/', label: 'Ask' },
   { href: '/sources', label: 'Sources' },
   { href: '/history', label: 'History' },
+  { href: '/runs', label: 'Runs' },
   { href: '/how-it-works', label: 'How it works' },
 ];
 
@@ -34,7 +35,10 @@ export function SiteHeader() {
           />
           throughline
         </Link>
-        <nav aria-label="Main" className="flex gap-x-4 text-[17px] md:gap-x-7 md:text-lg">
+        <nav
+          aria-label="Main"
+          className="flex flex-wrap gap-x-3 text-[15px] min-[400px]:gap-x-4 min-[400px]:text-[17px] md:gap-x-7 md:text-lg"
+        >
           {PAGES.map((page) => (
             <Link
               key={page.href}

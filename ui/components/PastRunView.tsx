@@ -20,10 +20,13 @@ export function PastRunView({ runId }: { runId: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchRun(runId, controller.signal).then(setRun, (error: unknown) => {
-      if (controller.signal.aborted) return;
-      setRun(error instanceof ApiError && error.status === 404 ? 'gone' : 'failed');
-    });
+    fetchRun(runId, controller.signal).then(
+      (trace) => setRun(trace.run),
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setRun(error instanceof ApiError && error.status === 404 ? 'gone' : 'failed');
+      },
+    );
     return () => controller.abort();
   }, [runId]);
 
@@ -50,13 +53,21 @@ export function PastRunView({ runId }: { runId: string }) {
 
 function PastRun({ run }: { run: StoredRun }) {
   const view = useMemo(() => run.events.reduce(applyEvent, startRun(run.question)), [run]);
+  const links = (
+    <>
+      {ALL}
+      <Link href={`/runs/${run.runId}`} className="link inline-block py-2.5 font-bold">
+        Every step and model call
+      </Link>
+    </>
+  );
   const failed = view.answer === null && (
     <>
       <p role="alert" className="mb-8 text-lg">
         <strong>There’s no answer: it failed.</strong> {run.error ?? view.error}
       </p>
       <HowFound view={view} />
-      <p className="mt-6">{ALL}</p>
+      <p className="mt-6 flex flex-wrap gap-x-6">{links}</p>
     </>
   );
   return (
@@ -64,7 +75,7 @@ function PastRun({ run }: { run: StoredRun }) {
       view={view}
       intro={`Asked ${formatDateTime(run.startedAt)}.`}
       stopped={failed}
-      actions={ALL}
+      actions={links}
     />
   );
 }
